@@ -368,14 +368,13 @@
     },
   ];
 
-  // Target Melody Sequences (including complex higher-octave patterns)
+  // Target Melody Sequences with specific note orders & required combinations
   const TARGET_MELODIES = [
-    { name: "Sunny Scale", notes: ["C", "D", "E", "F", "G", "A"] },
-    { name: "Major Arpeggio", notes: ["C", "E", "G", "C5", "G", "E"] },
-    { name: "Pentatonic Climb", notes: ["C", "D", "E", "G", "A", "D5"] },
-    { name: "Syncopated Leap", notes: ["E", "G", "D5", "C5", "A", "E5"] },
-    { name: "Starlight Cadence", notes: ["F", "A", "C5", "E5", "D5", "C5"] },
-    { name: "Grand Finale", notes: ["C", "G", "E5", "D5", "B", "C5"] },
+    { name: "Sunny Harmony", notes: ["C", "D", "C+E", "F", "G", "A"] },
+    { name: "Major Triad", notes: ["C", "E", "C+E+G", "C5", "G", "E"] },
+    { name: "Minor Echo", notes: ["D", "D+F", "A", "G", "E+G", "C"] },
+    { name: "Fifths & Octaves", notes: ["C+G", "E", "C+C5", "D5", "B", "C5"] },
+    { name: "Grand Finale", notes: ["C+E+G", "F+A", "G+B", "C5", "D5", "C+E+G+C5"] },
   ];
 
   let currentTargetIndex = 0;
@@ -384,13 +383,19 @@
     return TARGET_MELODIES[currentTargetIndex % TARGET_MELODIES.length];
   }
 
-  function slotMatchesTarget(slot, targetLabel) {
+  function slotMatchesTarget(slot, targetSpec) {
     if (!slot.note) return false;
-    if (slot.note.label === targetLabel) return true;
-    if (Array.isArray(slot.note.notes)) {
-      return slot.note.notes.includes(targetLabel);
+    const slotNotes = slot.note.notes || [slot.note.label];
+
+    if (targetSpec.includes("+")) {
+      const requiredNotes = targetSpec.split("+");
+      return (
+        slotNotes.length === requiredNotes.length &&
+        requiredNotes.every((req) => slotNotes.includes(req))
+      );
     }
-    return slot.note.label.split("+").includes(targetLabel);
+
+    return slot.note.label === targetSpec || slotNotes.includes(targetSpec);
   }
 
   // Compatible Note Combinations (2-note intervals & 3-4 note triads/chords)
