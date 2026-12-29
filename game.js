@@ -140,14 +140,16 @@
   // Musical Environment Data: Piano Keys, Instruments, Floating Notes
   // =========================================================================
   const BASE_NOTES = [
-    { label: "C", symbol: "♩", pitch: 261.63, color: "#ff6b8b" }, // C4 - Coral Pink
-    { label: "D", symbol: "♪", pitch: 293.66, color: "#ffa94d" }, // D4 - Warm Orange
-    { label: "E", symbol: "♫", pitch: 329.63, color: "#ffd43b" }, // E4 - Sunny Yellow
-    { label: "F", symbol: "♬", pitch: 349.23, color: "#69db7c" }, // F4 - Mint Green
-    { label: "G", symbol: "𝄞", pitch: 392.00, color: "#4dabf7" }, // G4 - Sky Blue
-    { label: "A", symbol: "♮", pitch: 440.00, color: "#9775fa" }, // A4 - Lavender
-    { label: "B", symbol: "♯", pitch: 493.88, color: "#f783ac" }, // B4 - Rose
+    { label: "C", symbol: "♩", pitch: 261.63, color: "#ff6b8b" },  // C4 - Coral Pink
+    { label: "D", symbol: "♪", pitch: 293.66, color: "#ffa94d" },  // D4 - Warm Orange
+    { label: "E", symbol: "♫", pitch: 329.63, color: "#ffd43b" },  // E4 - Sunny Yellow
+    { label: "F", symbol: "♬", pitch: 349.23, color: "#69db7c" },  // F4 - Mint Green
+    { label: "G", symbol: "𝄞", pitch: 392.00, color: "#4dabf7" },  // G4 - Sky Blue
+    { label: "A", symbol: "♮", pitch: 440.00, color: "#9775fa" },  // A4 - Lavender
+    { label: "B", symbol: "♯", pitch: 493.88, color: "#f783ac" },  // B4 - Rose
     { label: "C5", symbol: "♭", pitch: 523.25, color: "#38d9a9" }, // C5 - Teal
+    { label: "D5", symbol: "♪", pitch: 587.33, color: "#ff922b" }, // D5 - Tangerine
+    { label: "E5", symbol: "♫", pitch: 659.25, color: "#fcc419" }, // E5 - Gold
   ];
 
   const NOTE_COLORS = BASE_NOTES.map((n) => n.color);
@@ -295,30 +297,33 @@
     hasMoved: false,
   };
 
-  // Note Tile Selection Area (C, D, E, F, G, A, B, C5 — keys 1..8)
+  // Note Tile Selection Area (C..E5 — keys 1..9, 0)
   const TILE_COUNT = BASE_NOTES.length;
-  const TILE_W = 62;
-  const TILE_H = 62;
-  const TILE_GAP = 10;
+  const TILE_W = 54;
+  const TILE_H = 58;
+  const TILE_GAP = 8;
   const TILES_START_X =
     (LOGICAL_WIDTH - (TILE_COUNT * TILE_W + (TILE_COUNT - 1) * TILE_GAP)) / 2;
-  const TILES_Y = 228;
+  const TILES_Y = 230;
 
-  const noteTiles = BASE_NOTES.map((n, i) => ({
-    index: i,
-    label: n.label,
-    symbol: n.symbol,
-    pitch: n.pitch,
-    color: n.color,
-    keyCode: `Digit${i + 1}`,
-    keyHint: `${i + 1}`,
-    x: TILES_START_X + i * (TILE_W + TILE_GAP),
-    y: TILES_Y,
-    w: TILE_W,
-    h: TILE_H,
-    hovered: false,
-    pulse: 0,
-  }));
+  const noteTiles = BASE_NOTES.map((n, i) => {
+    const digitNum = (i + 1) % 10;
+    return {
+      index: i,
+      label: n.label,
+      symbol: n.symbol,
+      pitch: n.pitch,
+      color: n.color,
+      keyCode: `Digit${digitNum}`,
+      keyHint: `${digitNum}`,
+      x: TILES_START_X + i * (TILE_W + TILE_GAP),
+      y: TILES_Y,
+      w: TILE_W,
+      h: TILE_H,
+      hovered: false,
+      pulse: 0,
+    };
+  });
 
   // Interactive Action Buttons
   const BTN_W = 136;
@@ -363,13 +368,14 @@
     },
   ];
 
-  // Target Melody Sequences
+  // Target Melody Sequences (including complex higher-octave patterns)
   const TARGET_MELODIES = [
     { name: "Sunny Scale", notes: ["C", "D", "E", "F", "G", "A"] },
     { name: "Major Arpeggio", notes: ["C", "E", "G", "C5", "G", "E"] },
-    { name: "Twinkle Motif", notes: ["C", "C", "G", "G", "A", "A"] },
-    { name: "Harmonic Bounce", notes: ["D", "F", "A", "G", "E", "C"] },
-    { name: "Skyline Chord", notes: ["C", "E", "G", "B", "A", "C5"] },
+    { name: "Pentatonic Climb", notes: ["C", "D", "E", "G", "A", "D5"] },
+    { name: "Syncopated Leap", notes: ["E", "G", "D5", "C5", "A", "E5"] },
+    { name: "Starlight Cadence", notes: ["F", "A", "C5", "E5", "D5", "C5"] },
+    { name: "Grand Finale", notes: ["C", "G", "E5", "D5", "B", "C5"] },
   ];
 
   let currentTargetIndex = 0;
@@ -879,6 +885,55 @@
     }
   }
 
+  function renderSoundWaves() {
+    const waveConfigs = [
+      { y: 195, amp: 16, freq: 0.014, speed: 2.2, color: "rgba(77, 171, 247, 0.22)" },
+      { y: 215, amp: 12, freq: 0.020, speed: -1.7, color: "rgba(255, 107, 139, 0.18)" },
+      { y: 235, amp: 10, freq: 0.026, speed: 2.8, color: "rgba(105, 219, 124, 0.16)" },
+    ];
+
+    for (const w of waveConfigs) {
+      ctx.save();
+      ctx.beginPath();
+      for (let x = 0; x <= LOGICAL_WIDTH; x += 12) {
+        const y =
+          w.y +
+          Math.sin(x * w.freq + game.elapsedTime * w.speed) * w.amp;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = w.color;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function renderFloatingPlatforms() {
+    const platforms = [
+      { x: 55, y: 292, w: 120, h: 16, color: "#ffa94d", phase: 0 },
+      { x: 785, y: 292, w: 120, h: 16, color: "#ff6b8b", phase: 1.5 },
+      { x: 410, y: 368, w: 140, h: 12, color: "#9775fa", phase: 0.8 },
+    ];
+
+    for (const p of platforms) {
+      const bob = Math.sin(game.elapsedTime * 2.4 + p.phase) * 4;
+      ctx.save();
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = "#1e2238";
+      ctx.beginPath();
+      ctx.roundRect(p.x, p.y + bob, p.w, p.h, 8);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function renderRhythmPatterns() {
     const pulse = Math.sin(game.beatPhase * Math.PI * 2) * 0.5 + 0.5;
 
@@ -1374,7 +1429,9 @@
 
   function render() {
     renderBackground();
+    renderSoundWaves();
     renderRhythmPatterns();
+    renderFloatingPlatforms();
     renderInstruments();
     renderMelodySlots();
     renderNoteTiles();
