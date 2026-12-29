@@ -29,6 +29,7 @@
     MENU: "MENU",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
+    GAME_OVER: "GAME_OVER",
   });
 
   const game = {
@@ -38,11 +39,13 @@
     streak: 0,
     harmony: 75,
     maxHarmony: 100,
+    melodyTimeLimit: 45,
+    timeRemaining: 45,
     elapsedTime: 0,
     lastTimestamp: 0,
     bpm: 110,
     beatPhase: 0,
-    feedbackText: "Select note tiles (1-8 or Click) to fill the melody slots!",
+    feedbackText: "Select note tiles (1-0 or Click) to fill the melody slots!",
     feedbackTimer: 0,
   };
 
@@ -701,6 +704,7 @@
         "#69db7c"
       );
       currentTargetIndex = (currentTargetIndex + 1) % TARGET_MELODIES.length;
+      game.timeRemaining = game.melodyTimeLimit;
       for (const s of melodySlots) {
         s.note = null;
       }
@@ -763,8 +767,17 @@
   function update(dt) {
     game.beatPhase = (game.beatPhase + (dt * game.bpm) / 60) % 1;
 
-    if (game.state === GameState.MENU) {
+    if (game.state === GameState.MENU || game.state === GameState.GAME_OVER) {
       if (wasKeyPressed("Space") || wasKeyPressed("Enter") || mouse.justPressed) {
+        if (game.state === GameState.GAME_OVER) {
+          game.score = 0;
+          game.level = 1;
+          game.streak = 0;
+          game.harmony = 75;
+          currentTargetIndex = 0;
+          handleClearSlots();
+        }
+        game.timeRemaining = game.melodyTimeLimit;
         game.state = GameState.PLAYING;
       }
       updateFloatingNotes(dt);
@@ -784,6 +797,13 @@
     game.elapsedTime += dt;
     if (game.feedbackTimer > 0) {
       game.feedbackTimer = Math.max(0, game.feedbackTimer - dt);
+    }
+
+    // Countdown timer for current melody
+    game.timeRemaining = Math.max(0, game.timeRemaining - dt);
+    if (game.timeRemaining <= 0) {
+      game.state = GameState.GAME_OVER;
+      return;
     }
 
     // Update moving platforms
@@ -1451,6 +1471,13 @@
     ctx.roundRect(barX, barY, Math.max(8, fillW), barH, 8);
     ctx.fill();
 
+    // Countdown Timer in HUD
+    const secs = Math.ceil(game.timeRemaining);
+    ctx.fillStyle =
+      secs <= 8 ? "#ff6b8b" : secs <= 15 ? "#ffd43b" : "#69db7c";
+    ctx.font = "700 15px system-ui, sans-serif";
+    ctx.fillText(`Time: ${secs}s`, 595, 33);
+
     ctx.textAlign = "right";
     ctx.fillStyle = "#9aa2c4";
     ctx.font = "13px system-ui, sans-serif";
@@ -1569,6 +1596,11 @@
       renderOverlay("Harmony Builder", "Press Space, Enter, or Click to Start");
     } else if (game.state === GameState.PAUSED) {
       renderOverlay("Paused", "Press Esc to Resume");
+    } else if (game.state === GameState.GAME_OVER) {
+      renderOverlay(
+        "Time's Up!",
+        `Final Score: ${game.score}  |  Press Space, Enter, or Click to Retry`
+      );
     }
 
     renderCursor();
