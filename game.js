@@ -387,11 +387,23 @@
   function slotMatchesTarget(slot, targetLabel) {
     if (!slot.note) return false;
     if (slot.note.label === targetLabel) return true;
-    // Also match if a combined harmony chord contains the target note
+    if (Array.isArray(slot.note.notes)) {
+      return slot.note.notes.includes(targetLabel);
+    }
     return slot.note.label.split("+").includes(targetLabel);
   }
 
-  // Compatible Note Combinations (Harmony Pairs)
+  // Compatible Note Combinations (2-note intervals & 3-4 note triads/chords)
+  const MULTI_HARMONY_COMBOS = [
+    { notes: ["C", "E", "G", "C5"], name: "C Full Chord", points: 180, color: "#38d9a9" },
+    { notes: ["C", "E", "G"], name: "C Major Triad", points: 120, color: "#ffd43b" },
+    { notes: ["D", "F", "A"], name: "D Minor Triad", points: 120, color: "#69db7c" },
+    { notes: ["E", "G", "B"], name: "E Minor Triad", points: 120, color: "#4dabf7" },
+    { notes: ["F", "A", "C5"], name: "F Major Triad", points: 120, color: "#9775fa" },
+    { notes: ["G", "B", "D5"], name: "G Major Triad", points: 120, color: "#f783ac" },
+    { notes: ["A", "C5", "E5"], name: "A Minor Triad", points: 120, color: "#ffa94d" },
+    { notes: ["C", "G", "D5"], name: "Sus2 Harmony", points: 110, color: "#74c0fc" },
+  ];
   const HARMONY_COMBOS = [
     { notes: ["C", "E"], name: "C Major", points: 60, color: "#ffd43b" },
     { notes: ["C", "G"], name: "C Fifth", points: 75, color: "#4dabf7" },
@@ -404,6 +416,28 @@
     { notes: ["F", "C5"], name: "F Fifth", points: 75, color: "#38d9a9" },
     { notes: ["G", "B"], name: "G Major", points: 60, color: "#f783ac" },
   ];
+
+  function findMultiHarmonyCombo(noteList) {
+    const unique = Array.from(new Set(noteList));
+    if (unique.length < 3) return null;
+
+    // Exact match for 3-note or 4-note chord
+    const exact = MULTI_HARMONY_COMBOS.find(
+      (c) =>
+        c.notes.length === unique.length &&
+        c.notes.every((n) => unique.includes(n))
+    );
+    if (exact) return exact;
+
+    // Partial/extended match if all notes belong to a 4-note chord
+    return (
+      MULTI_HARMONY_COMBOS.find(
+        (c) =>
+          unique.length <= c.notes.length &&
+          unique.every((n) => c.notes.includes(n))
+      ) || null
+    );
+  }
 
   function findHarmonyCombo(labelA, labelB) {
     if (labelA === labelB) {
@@ -487,43 +521,89 @@
   function placeNoteInSlot(noteObj, slotIndex) {
     const slot = melodySlots[slotIndex];
 
-    // Check if slot already has a note to combine with
-    if (slot.note && !slot.note.comboName) {
-      const combo = findHarmonyCombo(slot.note.label, noteObj.label);
-      if (combo) {
-        const cx = slot.x + slot.w / 2;
-        const cy = slot.y + slot.h / 2;
+    // Check if slot already has 1 or more notes to combine with
+    if (slot.note) {
+      const existingNotes = slot.note.notes || [slot.note.label];
+      const existingPitches = slot.note.pitches || [slot.note.pitch];
 
-        // Play both pitches as a chord
-        playTone(slot.note.pitch, 0.35);
-        playTone(noteObj.pitch, 0.35);
+      if (existingNotes.length >= 2) {
+        // Attempt 3+ note triad/chord combination
+        const candidateNotes = [...existingNotes, noteObj.label];
+        const multiCombo = findMultiHarmonyCombo(candidateNotes);
+        if (multiCombo) {
+          const cx = slot.x + slot.w / 2;
+          const cy = slot.y + slot.h / 2;
+          const allPitches = [...existingPitches, noteObj.pitch];
+          for (const p of allPitches) {
+            playTone(p, 0.4);
+          }
 
-        slot.note = {
-          label: `${slot.note.label}+${noteObj.label}`,
-          symbol: "♫",
-          pitch: (slot.note.pitch + noteObj.pitch) / 2,
-          color: combo.color,
-          comboName: combo.name,
-        };
-        slot.pulse = 1.4;
+          slot.note = {
+            label: candidateNotes.join("+"),
+            symbol: "♬",
+            pitch: allPitches.reduce((a, b) => a + b, 0) / allPitches.length,
+            pitches: allPitches,
+            notes: candidateNotes,
+            color: multiCombo.color,
+            comboName: multiCombo.name,
+          };
+          slot.pulse = 1.6;
 
-        game.score += combo.points;
-        game.streak += 1;
-        game.harmony = Math.min(game.maxHarmony, game.harmony + 6);
-        if (game.score >= game.level * 300) {
-          game.level += 1;
+          game.score += multiCombo.points;
+          game.streak += 1;
+          game.harmony = Math.min(game.maxHarmony, game.harmony + 10);
+          if (game.score >= game.level * 300) {
+            game.level += 1;
+          }
+
+          spawnCombineAnimation(cx, cy, multiCombo.name, multiCombo.points, multiCombo.color);
+          spawnNote(cx - 14, slot.y, multiCombo.color, true);
+          spawnNote(cx + 14, slot.y, "#ffffff", true);
+          for (const inst of instruments) {
+            inst.pulse = 1;
+          }
+          setFeedback(`3+ Note Harmony: ${multiCombo.name}! +${multiCombo.points} pts`);
+          return;
         }
-
-        spawnCombineAnimation(cx, cy, combo.name, combo.points, combo.color);
-        spawnNote(cx - 12, slot.y, combo.color, true);
-        spawnNote(cx + 12, slot.y, "#ffffff", true);
-        for (const inst of instruments) {
-          inst.pulse = 1;
-        }
-        setFeedback(`Combined ${combo.name}! +${combo.points} pts`);
-        return;
       } else {
-        setFeedback(`${slot.note.label} + ${noteObj.label} don't harmonize — replaced!`);
+        // Attempt 2-note combination
+        const combo = findHarmonyCombo(slot.note.label, noteObj.label);
+        if (combo) {
+          const cx = slot.x + slot.w / 2;
+          const cy = slot.y + slot.h / 2;
+
+          playTone(slot.note.pitch, 0.35);
+          playTone(noteObj.pitch, 0.35);
+
+          slot.note = {
+            label: `${slot.note.label}+${noteObj.label}`,
+            symbol: "♫",
+            pitch: (slot.note.pitch + noteObj.pitch) / 2,
+            pitches: [slot.note.pitch, noteObj.pitch],
+            notes: [slot.note.label, noteObj.label],
+            color: combo.color,
+            comboName: combo.name,
+          };
+          slot.pulse = 1.4;
+
+          game.score += combo.points;
+          game.streak += 1;
+          game.harmony = Math.min(game.maxHarmony, game.harmony + 6);
+          if (game.score >= game.level * 300) {
+            game.level += 1;
+          }
+
+          spawnCombineAnimation(cx, cy, combo.name, combo.points, combo.color);
+          spawnNote(cx - 12, slot.y, combo.color, true);
+          spawnNote(cx + 12, slot.y, "#ffffff", true);
+          for (const inst of instruments) {
+            inst.pulse = 1;
+          }
+          setFeedback(`Combined ${combo.name}! +${combo.points} pts (Add a 3rd note!)`);
+          return;
+        } else {
+          setFeedback(`${slot.note.label} + ${noteObj.label} don't harmonize — replaced!`);
+        }
       }
     }
 
@@ -531,6 +611,8 @@
       label: noteObj.label,
       symbol: noteObj.symbol,
       pitch: noteObj.pitch,
+      pitches: [noteObj.pitch],
+      notes: [noteObj.label],
       color: noteObj.color,
     };
     slot.pulse = 1;
