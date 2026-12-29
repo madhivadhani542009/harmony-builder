@@ -35,12 +35,15 @@
     state: GameState.MENU,
     score: 0,
     level: 1,
+    streak: 0,
     harmony: 75,
     maxHarmony: 100,
     elapsedTime: 0,
     lastTimestamp: 0,
     bpm: 110,
     beatPhase: 0,
+    feedbackText: "Select note tiles (1-8 or Click) to fill the melody slots!",
+    feedbackTimer: 0,
   };
 
   // =========================================================================
@@ -137,20 +140,21 @@
   // Musical Environment Data: Piano Keys, Instruments, Floating Notes
   // =========================================================================
   const NOTE_COLORS = [
-    "#ff6b8b", // Coral Pink
-    "#ffa94d", // Warm Orange
-    "#ffd43b", // Sunny Yellow
-    "#69db7c", // Mint Green
-    "#4dabf7", // Sky Blue
-    "#9775fa", // Lavender
-    "#f783ac", // Rose
+    "#ff6b8b", // C - Coral Pink
+    "#ffa94d", // D - Warm Orange
+    "#ffd43b", // E - Sunny Yellow
+    "#69db7c", // F - Mint Green
+    "#4dabf7", // G - Sky Blue
+    "#9775fa", // A - Lavender
+    "#f783ac", // B - Rose
+    "#38d9a9", // C5 - Teal
   ];
 
-  const PIANO_Y = 385;
-  const WHITE_KEY_W = 56;
-  const WHITE_KEY_H = 130;
-  const BLACK_KEY_W = 34;
-  const BLACK_KEY_H = 80;
+  const PIANO_Y = 408;
+  const WHITE_KEY_W = 54;
+  const WHITE_KEY_H = 112;
+  const BLACK_KEY_W = 32;
+  const BLACK_KEY_H = 68;
   const WHITE_KEY_COUNT = 10;
   const PIANO_START_X = (LOGICAL_WIDTH - WHITE_KEY_COUNT * WHITE_KEY_W) / 2;
 
@@ -162,12 +166,11 @@
     { label: "G", key: "KeyG", keyHint: "G", color: NOTE_COLORS[4] },
     { label: "A", key: "KeyH", keyHint: "H", color: NOTE_COLORS[5] },
     { label: "B", key: "KeyJ", keyHint: "J", color: NOTE_COLORS[6] },
-    { label: "C5", key: "KeyK", keyHint: "K", color: NOTE_COLORS[0] },
+    { label: "C5", key: "KeyK", keyHint: "K", color: NOTE_COLORS[7] },
     { label: "D5", key: "KeyL", keyHint: "L", color: NOTE_COLORS[1] },
     { label: "E5", key: "Semicolon", keyHint: ";", color: NOTE_COLORS[2] },
   ];
 
-  // Black key positions relative to white key index (placed between i and i+1)
   const BLACK_NOTES = [
     { afterWhite: 0, label: "C#", key: "KeyW", keyHint: "W", color: "#ff8787" },
     { afterWhite: 1, label: "D#", key: "KeyE", keyHint: "E", color: "#ffc078" },
@@ -206,34 +209,114 @@
     });
   });
 
-  // Musical Instruments on stage
+  // Musical Instruments on stage (left & right flanks)
   const instruments = [
     {
       id: "guitar",
       name: "Acoustic Lyre",
-      x: 155,
-      y: 235,
+      x: 115,
+      y: 230,
       color: "#ffa94d",
       accent: "#ffd43b",
       pulse: 0,
     },
     {
-      id: "synth",
-      name: "Harmonic Chimes",
-      x: 480,
-      y: 165,
-      color: "#4dabf7",
-      accent: "#9775fa",
-      pulse: 0,
-    },
-    {
       id: "drums",
       name: "Rhythm Drums",
-      x: 805,
-      y: 235,
+      x: 845,
+      y: 230,
       color: "#ff6b8b",
       accent: "#69db7c",
       pulse: 0,
+    },
+  ];
+
+  // =========================================================================
+  // Main Game Interface: Note Tile Selection, Melody Slots, Action Buttons
+  // =========================================================================
+  const SLOT_COUNT = 6;
+  const SLOT_W = 68;
+  const SLOT_H = 68;
+  const SLOT_GAP = 14;
+  const SLOTS_START_X =
+    (LOGICAL_WIDTH - (SLOT_COUNT * SLOT_W + (SLOT_COUNT - 1) * SLOT_GAP)) / 2;
+  const SLOTS_Y = 128;
+
+  const melodySlots = Array.from({ length: SLOT_COUNT }, (_, i) => ({
+    index: i,
+    x: SLOTS_START_X + i * (SLOT_W + SLOT_GAP),
+    y: SLOTS_Y,
+    w: SLOT_W,
+    h: SLOT_H,
+    note: null, // { label, color }
+    pulse: 0,
+  }));
+
+  let activeSlotIndex = 0;
+
+  // Note Tile Selection Area (8 tiles: C..C5, keys 1..8)
+  const TILE_COUNT = 8;
+  const TILE_W = 54;
+  const TILE_H = 54;
+  const TILE_GAP = 12;
+  const TILES_START_X =
+    (LOGICAL_WIDTH - (TILE_COUNT * TILE_W + (TILE_COUNT - 1) * TILE_GAP)) / 2;
+  const TILES_Y = 232;
+
+  const noteTiles = WHITE_NOTES.slice(0, TILE_COUNT).map((n, i) => ({
+    index: i,
+    label: n.label,
+    color: n.color,
+    keyCode: `Digit${i + 1}`,
+    keyHint: `${i + 1}`,
+    x: TILES_START_X + i * (TILE_W + TILE_GAP),
+    y: TILES_Y,
+    w: TILE_W,
+    h: TILE_H,
+    hovered: false,
+    pulse: 0,
+  }));
+
+  // Interactive Action Buttons
+  const BTN_W = 136;
+  const BTN_H = 40;
+  const BTN_GAP = 18;
+  const BTNS_START_X = (LOGICAL_WIDTH - (3 * BTN_W + 2 * BTN_GAP)) / 2;
+  const BTNS_Y = 314;
+
+  const actionButtons = [
+    {
+      id: "play",
+      label: "Play Melody",
+      hint: "Space",
+      x: BTNS_START_X,
+      y: BTNS_Y,
+      w: BTN_W,
+      h: BTN_H,
+      color: "#69db7c",
+      hovered: false,
+    },
+    {
+      id: "clear",
+      label: "Clear Slots",
+      hint: "C",
+      x: BTNS_START_X + BTN_W + BTN_GAP,
+      y: BTNS_Y,
+      w: BTN_W,
+      h: BTN_H,
+      color: "#ff6b8b",
+      hovered: false,
+    },
+    {
+      id: "random",
+      label: "Randomize",
+      hint: "R",
+      x: BTNS_START_X + 2 * (BTN_W + BTN_GAP),
+      y: BTNS_Y,
+      w: BTN_W,
+      h: BTN_H,
+      color: "#4dabf7",
+      hovered: false,
     },
   ];
 
@@ -249,24 +332,95 @@
       vy: -(45 + Math.random() * 45),
       symbol: NOTE_SYMBOLS[Math.floor(Math.random() * NOTE_SYMBOLS.length)],
       color,
-      size: isBig ? 28 : 20 + Math.random() * 8,
+      size: isBig ? 26 : 18 + Math.random() * 8,
       alpha: 1,
       swayPhase: Math.random() * Math.PI * 2,
       life: 0,
-      maxLife: 2.2 + Math.random() * 1.0,
+      maxLife: 2.0 + Math.random() * 0.9,
     });
   }
 
-  // Seed a few ambient notes
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 6; i++) {
     spawnNote(
-      100 + Math.random() * (LOGICAL_WIDTH - 200),
-      120 + Math.random() * 220,
+      120 + Math.random() * (LOGICAL_WIDTH - 240),
+      100 + Math.random() * 200,
       NOTE_COLORS[i % NOTE_COLORS.length]
     );
   }
 
   let ambientSpawnTimer = 0;
+
+  // =========================================================================
+  // Interface Actions
+  // =========================================================================
+  function setFeedback(text) {
+    game.feedbackText = text;
+    game.feedbackTimer = 2.6;
+  }
+
+  function placeNoteInActiveSlot(label, color) {
+    const slot = melodySlots[activeSlotIndex];
+    slot.note = { label, color };
+    slot.pulse = 1;
+    spawnNote(slot.x + slot.w / 2, slot.y, color, true);
+
+    // Advance to next empty slot, or next slot
+    const nextEmpty = melodySlots.findIndex(
+      (s, idx) => idx > activeSlotIndex && !s.note
+    );
+    if (nextEmpty !== -1) {
+      activeSlotIndex = nextEmpty;
+    } else {
+      activeSlotIndex = (activeSlotIndex + 1) % SLOT_COUNT;
+    }
+  }
+
+  function handlePlayMelody() {
+    const filled = melodySlots.filter((s) => s.note !== null);
+    if (filled.length === 0) {
+      setFeedback("Add at least one note tile before playing!");
+      return;
+    }
+
+    // Evaluate variety & fullness
+    const uniqueNotes = new Set(filled.map((s) => s.note.label)).size;
+    const points = filled.length * 25 + uniqueNotes * 15;
+    game.score += points;
+    game.streak += 1;
+    game.harmony = Math.min(game.maxHarmony, game.harmony + 8);
+    if (game.score >= game.level * 300) {
+      game.level += 1;
+    }
+
+    for (const s of filled) {
+      s.pulse = 1;
+      spawnNote(s.x + s.w / 2, s.y - 6, s.note.color, true);
+    }
+    for (const inst of instruments) {
+      inst.pulse = 1;
+    }
+
+    setFeedback(`Harmony played! +${points} pts (Streak x${game.streak})`);
+  }
+
+  function handleClearSlots() {
+    for (const s of melodySlots) {
+      s.note = null;
+      s.pulse = 0;
+    }
+    activeSlotIndex = 0;
+    setFeedback("Melody slots cleared.");
+  }
+
+  function handleRandomizeSlots() {
+    for (const s of melodySlots) {
+      const tile = noteTiles[Math.floor(Math.random() * noteTiles.length)];
+      s.note = { label: tile.label, color: tile.color };
+      s.pulse = 1;
+    }
+    activeSlotIndex = 0;
+    setFeedback("Generated a random melody!");
+  }
 
   // =========================================================================
   // Update
@@ -281,14 +435,11 @@
     game.harmony = Math.min(game.maxHarmony, game.harmony + 1.5);
     spawnNote(keyObj.x + keyObj.w / 2, keyObj.y - 8, keyObj.color, true);
 
-    // Pulse a matching instrument
-    const inst =
-      instruments[Math.floor(Math.random() * instruments.length)];
+    const inst = instruments[Math.floor(Math.random() * instruments.length)];
     inst.pulse = 1;
   }
 
   function update(dt) {
-    // Beat phase runs gently in all states for visual life
     game.beatPhase = (game.beatPhase + (dt * game.bpm) / 60) % 1;
 
     if (game.state === GameState.MENU) {
@@ -309,18 +460,80 @@
       return;
     }
 
-    // PLAYING state update
     game.elapsedTime += dt;
+    if (game.feedbackTimer > 0) {
+      game.feedbackTimer = Math.max(0, game.feedbackTimer - dt);
+    }
 
     // Ambient floating notes
     ambientSpawnTimer += dt;
-    if (ambientSpawnTimer >= 0.9) {
+    if (ambientSpawnTimer >= 1.0) {
       ambientSpawnTimer = 0;
       const color = NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)];
-      spawnNote(120 + Math.random() * (LOGICAL_WIDTH - 240), 340, color, false);
+      spawnNote(140 + Math.random() * (LOGICAL_WIDTH - 280), 380, color, false);
     }
 
-    // Check piano key input (check black keys first since they sit on top)
+    // Keyboard navigation for Melody Slots
+    if (wasKeyPressed("ArrowLeft")) {
+      activeSlotIndex = (activeSlotIndex - 1 + SLOT_COUNT) % SLOT_COUNT;
+    }
+    if (wasKeyPressed("ArrowRight")) {
+      activeSlotIndex = (activeSlotIndex + 1) % SLOT_COUNT;
+    }
+    if (wasKeyPressed("Backspace")) {
+      melodySlots[activeSlotIndex].note = null;
+      activeSlotIndex = Math.max(0, activeSlotIndex - 1);
+    }
+
+    // Keyboard shortcuts for Action Buttons
+    if (wasKeyPressed("Space") || wasKeyPressed("Enter")) {
+      handlePlayMelody();
+    } else if (wasKeyPressed("KeyC")) {
+      handleClearSlots();
+    } else if (wasKeyPressed("KeyR")) {
+      handleRandomizeSlots();
+    }
+
+    // Note Tile hover & click / Digit1-8
+    for (const tile of noteTiles) {
+      tile.hovered = isPointInRect(mouse.x, mouse.y, tile.x, tile.y, tile.w, tile.h);
+      tile.pulse = Math.max(0, tile.pulse - dt * 3);
+
+      if (
+        wasKeyPressed(tile.keyCode) ||
+        (mouse.justPressed && tile.hovered)
+      ) {
+        tile.pulse = 1;
+        placeNoteInActiveSlot(tile.label, tile.color);
+      }
+    }
+
+    // Melody Slot click & pulse decay
+    for (const slot of melodySlots) {
+      slot.pulse = Math.max(0, slot.pulse - dt * 2.5);
+      if (
+        mouse.justPressed &&
+        isPointInRect(mouse.x, mouse.y, slot.x, slot.y, slot.w, slot.h)
+      ) {
+        if (activeSlotIndex === slot.index && slot.note) {
+          slot.note = null;
+        } else {
+          activeSlotIndex = slot.index;
+        }
+      }
+    }
+
+    // Action Button hover & click
+    for (const btn of actionButtons) {
+      btn.hovered = isPointInRect(mouse.x, mouse.y, btn.x, btn.y, btn.w, btn.h);
+      if (mouse.justPressed && btn.hovered) {
+        if (btn.id === "play") handlePlayMelody();
+        else if (btn.id === "clear") handleClearSlots();
+        else if (btn.id === "random") handleRandomizeSlots();
+      }
+    }
+
+    // Piano key input (black keys first)
     let mouseHitKey = null;
     if (mouse.isDown) {
       for (let i = pianoKeys.length - 1; i >= 0; i--) {
@@ -348,11 +561,10 @@
     if (mouse.justPressed && !mouseHitKey) {
       for (const inst of instruments) {
         const dist = Math.hypot(mouse.x - inst.x, mouse.y - inst.y);
-        if (dist <= 55) {
+        if (dist <= 50) {
           inst.pulse = 1;
           game.score += 15;
           spawnNote(inst.x, inst.y - 30, inst.color, true);
-          spawnNote(inst.x + 18, inst.y - 20, inst.accent, false);
         }
       }
     }
@@ -382,7 +594,6 @@
   // Render Helpers
   // =========================================================================
   function renderBackground() {
-    // Rich stage gradient
     const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
     bgGrad.addColorStop(0, "#17142b");
     bgGrad.addColorStop(0.55, "#231d42");
@@ -390,11 +601,10 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-    // Soft colourful stage spotlights
     const spots = [
-      { x: 180, y: 180, r: 220, color: "rgba(255, 107, 139, 0.10)" },
-      { x: 480, y: 140, r: 260, color: "rgba(77, 171, 247, 0.12)" },
-      { x: 780, y: 180, r: 220, color: "rgba(105, 219, 124, 0.10)" },
+      { x: 140, y: 200, r: 210, color: "rgba(255, 107, 139, 0.10)" },
+      { x: 480, y: 180, r: 260, color: "rgba(77, 171, 247, 0.12)" },
+      { x: 820, y: 200, r: 210, color: "rgba(105, 219, 124, 0.10)" },
     ];
     for (const s of spots) {
       const g = ctx.createRadialGradient(s.x, s.y, 10, s.x, s.y, s.r);
@@ -408,34 +618,20 @@
   function renderRhythmPatterns() {
     const pulse = Math.sin(game.beatPhase * Math.PI * 2) * 0.5 + 0.5;
 
-    // 1. Concentric rhythm rings in center stage
     ctx.save();
     const cx = LOGICAL_WIDTH / 2;
     const cy = 220;
     for (let i = 0; i < 3; i++) {
-      const radius = 70 + i * 48 + pulse * 14;
+      const radius = 85 + i * 52 + pulse * 12;
       ctx.beginPath();
       ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(151, 117, 250, ${0.14 - i * 0.035})`;
+      ctx.strokeStyle = `rgba(151, 117, 250, ${0.12 - i * 0.03})`;
       ctx.lineWidth = 2;
       ctx.stroke();
     }
     ctx.restore();
 
-    // 2. Decorative musical staff lines across the stage
-    ctx.save();
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.07)";
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 5; i++) {
-      const y = 265 + i * 12;
-      ctx.beginPath();
-      ctx.moveTo(40, y);
-      ctx.lineTo(LOGICAL_WIDTH - 40, y);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // 3. Equalizer / rhythm bars behind the piano
+    // Equalizer bars behind the piano
     ctx.save();
     const barCount = 32;
     const barWidth = 18;
@@ -445,11 +641,11 @@
       const wave =
         Math.sin(game.elapsedTime * 4 + i * 0.45) * 0.5 +
         Math.cos(game.elapsedTime * 2.5 - i * 0.3) * 0.5;
-      const barH = 14 + Math.abs(wave) * 34 + pulse * 10;
+      const barH = 10 + Math.abs(wave) * 26 + pulse * 8;
       const x = startX + i * (barWidth + gap);
       const y = PIANO_Y - barH - 8;
       ctx.fillStyle = NOTE_COLORS[i % NOTE_COLORS.length];
-      ctx.globalAlpha = 0.22;
+      ctx.globalAlpha = 0.18;
       ctx.beginPath();
       ctx.roundRect(x, y, barWidth, barH, 4);
       ctx.fill();
@@ -466,79 +662,171 @@
       ctx.translate(inst.x, inst.y + bob);
       ctx.scale(scale, scale);
 
-      // Glow aura
       if (inst.pulse > 0.05) {
         ctx.beginPath();
-        ctx.arc(0, 0, 56, 0, Math.PI * 2);
+        ctx.arc(0, 0, 50, 0, Math.PI * 2);
         ctx.fillStyle = `${inst.color}33`;
         ctx.fill();
       }
 
       if (inst.id === "guitar") {
-        // Stylized Acoustic Lyre / Guitar
         ctx.fillStyle = inst.color;
         ctx.beginPath();
-        ctx.ellipse(0, 14, 30, 34, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 14, 26, 30, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.beginPath();
-        ctx.ellipse(0, -14, 20, 22, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, -12, 18, 20, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Sound hole
         ctx.fillStyle = "#231d42";
         ctx.beginPath();
-        ctx.arc(0, 10, 10, 0, Math.PI * 2);
+        ctx.arc(0, 10, 9, 0, Math.PI * 2);
         ctx.fill();
 
-        // Neck & strings
         ctx.fillStyle = inst.accent;
-        ctx.fillRect(-5, -58, 10, 42);
-        ctx.strokeStyle = "rgba(255,255,255,0.65)";
-        ctx.lineWidth = 1;
-        for (let s = -3; s <= 3; s += 2) {
-          ctx.beginPath();
-          ctx.moveTo(s, -56);
-          ctx.lineTo(s, 32);
-          ctx.stroke();
-        }
-      } else if (inst.id === "synth") {
-        // Harmonic Chimes / Xylophone arc
-        const barColors = ["#ff6b8b", "#ffa94d", "#ffd43b", "#69db7c", "#4dabf7"];
-        for (let i = 0; i < 5; i++) {
-          const bx = -44 + i * 22;
-          const bh = 52 - i * 5;
-          ctx.fillStyle = barColors[i];
-          ctx.beginPath();
-          ctx.roundRect(bx - 7, -bh / 2, 14, bh, 5);
-          ctx.fill();
-        }
+        ctx.fillRect(-4, -52, 8, 38);
       } else if (inst.id === "drums") {
-        // Rhythm Drums
         ctx.fillStyle = inst.color;
         ctx.beginPath();
-        ctx.ellipse(-18, 6, 22, 14, 0, 0, Math.PI * 2);
+        ctx.ellipse(-16, 6, 20, 13, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#fff5f7";
         ctx.beginPath();
-        ctx.ellipse(-18, 2, 18, 10, 0, 0, Math.PI * 2);
+        ctx.ellipse(-16, 2, 16, 9, 0, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = inst.accent;
         ctx.beginPath();
-        ctx.ellipse(20, -6, 20, 12, 0, 0, Math.PI * 2);
+        ctx.ellipse(18, -6, 18, 11, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#f3fff6";
         ctx.beginPath();
-        ctx.ellipse(20, -9, 16, 9, 0, 0, Math.PI * 2);
+        ctx.ellipse(18, -9, 14, 8, 0, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Label
-      ctx.fillStyle = "rgba(230, 232, 240, 0.75)";
-      ctx.font = "600 12px system-ui, sans-serif";
+      ctx.fillStyle = "rgba(230, 232, 240, 0.72)";
+      ctx.font = "600 11px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(inst.name, 0, 62);
+      ctx.fillText(inst.name, 0, 56);
+      ctx.restore();
+    }
+  }
 
+  function renderMelodySlots() {
+    ctx.save();
+    ctx.fillStyle = "#b8c0de";
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "MELODY SLOTS (Click or Arrow Keys to Select)",
+      LOGICAL_WIDTH / 2,
+      SLOTS_Y - 16
+    );
+
+    for (const slot of melodySlots) {
+      const isActive = slot.index === activeSlotIndex;
+      const scale = 1 + slot.pulse * 0.08;
+
+      ctx.save();
+      ctx.translate(slot.x + slot.w / 2, slot.y + slot.h / 2);
+      ctx.scale(scale, scale);
+
+      ctx.fillStyle = slot.note ? slot.note.color : "rgba(20, 24, 41, 0.75)";
+      ctx.beginPath();
+      ctx.roundRect(-slot.w / 2, -slot.h / 2, slot.w, slot.h, 12);
+      ctx.fill();
+
+      ctx.strokeStyle = isActive ? "#ffd43b" : "rgba(255, 255, 255, 0.18)";
+      ctx.lineWidth = isActive ? 3 : 1.5;
+      ctx.stroke();
+
+      if (slot.note) {
+        ctx.fillStyle = "#161925";
+        ctx.font = "700 22px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(slot.note.label, 0, -2);
+      } else {
+        ctx.fillStyle = "rgba(184, 192, 222, 0.45)";
+        ctx.font = "600 14px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`${slot.index + 1}`, 0, 0);
+      }
+
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function renderNoteTiles() {
+    ctx.save();
+    ctx.fillStyle = "#b8c0de";
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("NOTE TILES (Click or Keys 1-8)", LOGICAL_WIDTH / 2, TILES_Y - 12);
+
+    for (const tile of noteTiles) {
+      ctx.save();
+      const lift = tile.hovered ? -3 : 0;
+      ctx.fillStyle = tile.color;
+      ctx.beginPath();
+      ctx.roundRect(tile.x, tile.y + lift, tile.w, tile.h, 10);
+      ctx.fill();
+
+      if (tile.hovered || tile.pulse > 0.1) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "#161925";
+      ctx.font = "700 17px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tile.label, tile.x + tile.w / 2, tile.y + lift + 21);
+
+      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.fillStyle = "rgba(22, 25, 37, 0.72)";
+      ctx.fillText(`[${tile.keyHint}]`, tile.x + tile.w / 2, tile.y + lift + 41);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function renderActionButtons() {
+    for (const btn of actionButtons) {
+      ctx.save();
+      const lift = btn.hovered ? -2 : 0;
+      ctx.fillStyle = btn.hovered ? btn.color : "rgba(26, 31, 52, 0.9)";
+      ctx.beginPath();
+      ctx.roundRect(btn.x, btn.y + lift, btn.w, btn.h, 10);
+      ctx.fill();
+
+      ctx.strokeStyle = btn.color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = btn.hovered ? "#161925" : "#f0f3ff";
+      ctx.font = "600 14px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        `${btn.label} (${btn.hint})`,
+        btn.x + btn.w / 2,
+        btn.y + lift + btn.h / 2
+      );
+      ctx.restore();
+    }
+
+    // Feedback line
+    if (game.feedbackText) {
+      ctx.save();
+      ctx.fillStyle = "#ffd43b";
+      ctx.font = "600 13px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(game.feedbackText, LOGICAL_WIDTH / 2, BTNS_Y + BTN_H + 22);
       ctx.restore();
     }
   }
@@ -557,15 +845,14 @@
   }
 
   function renderPiano() {
-    // Piano dock backing
     ctx.save();
     ctx.fillStyle = "#0e101b";
     ctx.beginPath();
     ctx.roundRect(
       PIANO_START_X - 14,
-      PIANO_Y - 12,
+      PIANO_Y - 10,
       WHITE_KEY_COUNT * WHITE_KEY_W + 24,
-      WHITE_KEY_H + 24,
+      WHITE_KEY_H + 20,
       12
     );
     ctx.fill();
@@ -574,7 +861,6 @@
     ctx.stroke();
     ctx.restore();
 
-    // Draw white keys first, then black keys
     for (const k of pianoKeys) {
       if (k.isBlack) continue;
       ctx.save();
@@ -584,11 +870,10 @@
       ctx.roundRect(k.x, k.y + pressOffset, k.w, k.h - pressOffset, [4, 4, 8, 8]);
       ctx.fill();
 
-      // Key hint
       ctx.fillStyle = k.pressed ? "#161925" : "#6c7393";
-      ctx.font = "600 12px system-ui, sans-serif";
+      ctx.font = "600 11px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(k.keyHint, k.x + k.w / 2, k.y + k.h - 14);
+      ctx.fillText(k.keyHint, k.x + k.w / 2, k.y + k.h - 12);
       ctx.restore();
     }
 
@@ -614,8 +899,7 @@
 
   function renderHUD() {
     ctx.save();
-    // Top bar pill
-    ctx.fillStyle = "rgba(14, 16, 27, 0.72)";
+    ctx.fillStyle = "rgba(14, 16, 27, 0.78)";
     ctx.beginPath();
     ctx.roundRect(16, 12, LOGICAL_WIDTH - 32, 42, 10);
     ctx.fill();
@@ -626,12 +910,13 @@
     ctx.textBaseline = "middle";
     ctx.fillText(`Score: ${game.score}`, 32, 33);
     ctx.fillText(`Level: ${game.level}`, 145, 33);
+    ctx.fillText(`Streak: x${game.streak}`, 235, 33);
 
     // Harmony meter
-    ctx.fillText("Harmony", 250, 33);
-    const barX = 325;
+    ctx.fillText("Harmony", 340, 33);
+    const barX = 415;
     const barY = 25;
-    const barW = 160;
+    const barW = 150;
     const barH = 16;
     ctx.fillStyle = "#262b44";
     ctx.beginPath();
@@ -651,7 +936,7 @@
     ctx.textAlign = "right";
     ctx.fillStyle = "#9aa2c4";
     ctx.font = "13px system-ui, sans-serif";
-    ctx.fillText("Play: Keys A-; / W-P or Click  |  Esc: Pause", LOGICAL_WIDTH - 32, 33);
+    ctx.fillText("Esc: Pause", LOGICAL_WIDTH - 32, 33);
     ctx.restore();
   }
 
@@ -683,6 +968,9 @@
     renderBackground();
     renderRhythmPatterns();
     renderInstruments();
+    renderMelodySlots();
+    renderNoteTiles();
+    renderActionButtons();
     renderFloatingNotes();
     renderPiano();
     renderHUD();
