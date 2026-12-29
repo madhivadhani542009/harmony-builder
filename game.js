@@ -277,11 +277,23 @@
     y: SLOTS_Y,
     w: SLOT_W,
     h: SLOT_H,
-    note: null, // { label, color }
+    note: null, // { label, symbol, pitch, color }
     pulse: 0,
+    dropTarget: false,
   }));
 
   let activeSlotIndex = 0;
+  let selectedTileIndex = -1;
+
+  const dragState = {
+    active: false,
+    note: null,
+    startX: 0,
+    startY: 0,
+    x: 0,
+    y: 0,
+    hasMoved: false,
+  };
 
   // Note Tile Selection Area (C, D, E, F, G, A, B, C5 — keys 1..8)
   const TILE_COUNT = BASE_NOTES.length;
@@ -389,8 +401,8 @@
     game.feedbackTimer = 2.6;
   }
 
-  function placeNoteInActiveSlot(noteObj) {
-    const slot = melodySlots[activeSlotIndex];
+  function placeNoteInSlot(noteObj, slotIndex) {
+    const slot = melodySlots[slotIndex];
     slot.note = {
       label: noteObj.label,
       symbol: noteObj.symbol,
@@ -403,13 +415,17 @@
 
     // Advance to next empty slot, or next slot
     const nextEmpty = melodySlots.findIndex(
-      (s, idx) => idx > activeSlotIndex && !s.note
+      (s, idx) => idx > slotIndex && !s.note
     );
     if (nextEmpty !== -1) {
       activeSlotIndex = nextEmpty;
     } else {
-      activeSlotIndex = (activeSlotIndex + 1) % SLOT_COUNT;
+      activeSlotIndex = (slotIndex + 1) % SLOT_COUNT;
     }
+  }
+
+  function placeNoteInActiveSlot(noteObj) {
+    placeNoteInSlot(noteObj, activeSlotIndex);
   }
 
   function handlePlayMelody() {
@@ -539,17 +555,62 @@
       handleRandomizeSlots();
     }
 
-    // Note Tile hover & click / Digit1-8
+    // Note Tile hover, selection, keyboard (1-8), and drag start
     for (const tile of noteTiles) {
       tile.hovered = isPointInRect(mouse.x, mouse.y, tile.x, tile.y, tile.w, tile.h);
       tile.pulse = Math.max(0, tile.pulse - dt * 3);
 
-      if (
-        wasKeyPressed(tile.keyCode) ||
-        (mouse.justPressed && tile.hovered)
-      ) {
+      if (wasKeyPressed(tile.keyCode)) {
+        selectedTileIndex = tile.index;
         tile.pulse = 1;
         placeNoteInActiveSlot(tile);
+      } else if (mouse.justPressed && tile.hovered) {
+        selectedTileIndex = tile.index;
+        tile.pulse = 1;
+        dragState.active = true;
+        dragState.note = tile;
+        dragState.startX = mouse.x;
+        dragState.startY = mouse.y;
+        dragState.x = mouse.x;
+        dragState.y = mouse.y;
+        dragState.hasMoved = false;
+      }
+    }
+
+    // Handle active drag & drop
+    for (const slot of melodySlots) {
+      slot.dropTarget = false;
+    }
+
+    if (dragState.active) {
+      dragState.x = mouse.x;
+      dragState.y = mouse.y;
+      if (Math.hypot(mouse.x - dragState.startX, mouse.y - dragState.startY) > 6) {
+        dragState.hasMoved = true;
+      }
+
+      if (dragState.hasMoved) {
+        for (const slot of melodySlots) {
+          if (isPointInRect(mouse.x, mouse.y, slot.x, slot.y, slot.w, slot.h)) {
+            slot.dropTarget = true;
+            break;
+          }
+        }
+      }
+
+      if (mouse.justReleased) {
+        if (dragState.hasMoved) {
+          const targetSlot = melodySlots.find((s) => s.dropTarget);
+          if (targetSlot) {
+            placeNoteInSlot(dragState.note, targetSlot.index);
+            setFeedback(`Placed ${dragState.note.label} into Slot ${targetSlot.index + 1}`);
+          }
+        } else {
+          placeNoteInActiveSlot(dragState.note);
+        }
+        dragState.active = false;
+        dragState.note = null;
+        dragState.hasMoved = false;
       }
     }
 
@@ -782,8 +843,12 @@
       ctx.roundRect(-slot.w / 2, -slot.h / 2, slot.w, slot.h, 12);
       ctx.fill();
 
-      ctx.strokeStyle = isActive ? "#ffd43b" : "rgba(255, 255, 255, 0.18)";
-      ctx.lineWidth = isActive ? 3 : 1.5;
+      ctx.strokeStyle = slot.dropTarget
+        ? "#69db7c"
+        : isActive
+        ? "#ffd43b"
+        : "rgba(255, 255, 255, 0.18)";
+      ctx.lineWidth = slot.dropTarget || isActive ? 3 : 1.5;
       ctx.stroke();
 
       if (slot.note) {
@@ -818,14 +883,27 @@
 
     for (const tile of noteTiles) {
       ctx.save();
-      const lift = tile.hovered ? -3 : 0;
+      const isSelected = tile.index === selectedTileIndex;
+      const lift = tile.hovered || isSelected ? -4 : 0;
+
+      if (isSelected) {
+        ctx.shadowColor = tile.color;
+        ctx.shadowBlur = 14;
+      }
+
       ctx.fillStyle = tile.color;
       ctx.beginPath();
       ctx.roundRect(tile.x, tile.y + lift, tile.w, tile.h, 10);
       ctx.fill();
 
-      if (tile.hovered || tile.pulse > 0.1) {
+      ctx.shadowBlur = 0;
+
+      if (isSelected) {
         ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else if (tile.hovered || tile.pulse > 0.1) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
         ctx.lineWidth = 2;
         ctx.stroke();
       }
@@ -1014,6 +1092,40 @@
     ctx.fillText(subtitle, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 24);
   }
 
+  function renderDraggedTile() {
+    if (!dragState.active || !dragState.hasMoved || !dragState.note) return;
+
+    const n = dragState.note;
+    const w = TILE_W;
+    const h = TILE_H;
+    const x = dragState.x - w / 2;
+    const y = dragState.y - h / 2;
+
+    ctx.save();
+    ctx.globalAlpha = 0.92;
+    ctx.shadowColor = n.color;
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = n.color;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#161925";
+    ctx.font = "700 16px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${n.symbol} ${n.label}`, dragState.x, dragState.y - 6);
+
+    ctx.font = "600 10px system-ui, sans-serif";
+    ctx.fillText(`${Math.round(n.pitch)} Hz`, dragState.x, dragState.y + 12);
+    ctx.restore();
+  }
+
   function render() {
     renderBackground();
     renderRhythmPatterns();
@@ -1024,6 +1136,7 @@
     renderFloatingNotes();
     renderPiano();
     renderHUD();
+    renderDraggedTile();
 
     if (game.state === GameState.MENU) {
       renderOverlay("Harmony Builder", "Press Space, Enter, or Click to Start");
