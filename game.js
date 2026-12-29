@@ -363,6 +363,28 @@
     },
   ];
 
+  // Target Melody Sequences
+  const TARGET_MELODIES = [
+    { name: "Sunny Scale", notes: ["C", "D", "E", "F", "G", "A"] },
+    { name: "Major Arpeggio", notes: ["C", "E", "G", "C5", "G", "E"] },
+    { name: "Twinkle Motif", notes: ["C", "C", "G", "G", "A", "A"] },
+    { name: "Harmonic Bounce", notes: ["D", "F", "A", "G", "E", "C"] },
+    { name: "Skyline Chord", notes: ["C", "E", "G", "B", "A", "C5"] },
+  ];
+
+  let currentTargetIndex = 0;
+
+  function getCurrentTarget() {
+    return TARGET_MELODIES[currentTargetIndex % TARGET_MELODIES.length];
+  }
+
+  function slotMatchesTarget(slot, targetLabel) {
+    if (!slot.note) return false;
+    if (slot.note.label === targetLabel) return true;
+    // Also match if a combined harmony chord contains the target note
+    return slot.note.label.split("+").includes(targetLabel);
+  }
+
   // Compatible Note Combinations (Harmony Pairs)
   const HARMONY_COMBOS = [
     { notes: ["C", "E"], name: "C Major", points: 60, color: "#ffd43b" },
@@ -531,14 +553,12 @@
       return;
     }
 
-    // Evaluate variety & fullness
-    const uniqueNotes = new Set(filled.map((s) => s.note.label)).size;
-    const points = filled.length * 25 + uniqueNotes * 15;
-    game.score += points;
-    game.streak += 1;
-    game.harmony = Math.min(game.maxHarmony, game.harmony + 8);
-    if (game.score >= game.level * 300) {
-      game.level += 1;
+    const target = getCurrentTarget();
+    let matches = 0;
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      if (slotMatchesTarget(melodySlots[i], target.notes[i])) {
+        matches += 1;
+      }
     }
 
     for (const s of filled) {
@@ -549,7 +569,31 @@
       inst.pulse = 1;
     }
 
-    setFeedback(`Harmony played! +${points} pts (Streak x${game.streak})`);
+    if (matches === SLOT_COUNT) {
+      const bonus = 150 + game.level * 50;
+      game.score += bonus;
+      game.streak += 1;
+      game.level += 1;
+      game.harmony = Math.min(game.maxHarmony, game.harmony + 15);
+      spawnCombineAnimation(
+        LOGICAL_WIDTH / 2,
+        SLOTS_Y + SLOT_H / 2,
+        `${target.name} Complete!`,
+        bonus,
+        "#69db7c"
+      );
+      currentTargetIndex = (currentTargetIndex + 1) % TARGET_MELODIES.length;
+      for (const s of melodySlots) {
+        s.note = null;
+      }
+      activeSlotIndex = 0;
+      setFeedback(`Target "${target.name}" completed! +${bonus} pts — Next: ${getCurrentTarget().name}`);
+    } else {
+      const partialPts = matches * 15;
+      game.score += partialPts;
+      game.streak = 0;
+      setFeedback(`${matches}/${SLOT_COUNT} notes match "${target.name}" (+${partialPts} pts). Keep going!`);
+    }
   }
 
   function handleClearSlots() {
@@ -931,15 +975,40 @@
   }
 
   function renderMelodySlots() {
+    const target = getCurrentTarget();
+
     ctx.save();
-    ctx.fillStyle = "#b8c0de";
-    ctx.font = "600 13px system-ui, sans-serif";
+    // Target Melody strip above the slots
+    ctx.fillStyle = "#ffd43b";
+    ctx.font = "700 12px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
-      "MELODY SLOTS (Click or Arrow Keys to Select)",
+      `TARGET: ${target.name.toUpperCase()}`,
       LOGICAL_WIDTH / 2,
-      SLOTS_Y - 16
+      SLOTS_Y - 42
     );
+
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      const slot = melodySlots[i];
+      const targetLabel = target.notes[i];
+      const baseNote = BASE_NOTES.find((n) => n.label === targetLabel);
+      const badgeColor = baseNote ? baseNote.color : "#b8c0de";
+      const matched = slotMatchesTarget(slot, targetLabel);
+
+      ctx.fillStyle = matched ? "#69db7c" : "rgba(20, 24, 41, 0.85)";
+      ctx.beginPath();
+      ctx.roundRect(slot.x + 12, SLOTS_Y - 30, slot.w - 24, 22, 6);
+      ctx.fill();
+      ctx.strokeStyle = badgeColor;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = matched ? "#161925" : badgeColor;
+      ctx.font = "700 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(matched ? `✓ ${targetLabel}` : targetLabel, slot.x + slot.w / 2, SLOTS_Y - 19);
+    }
 
     for (const slot of melodySlots) {
       const isActive = slot.index === activeSlotIndex;
