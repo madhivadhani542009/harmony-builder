@@ -29,6 +29,7 @@
     MENU: "MENU",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
+    VICTORY: "VICTORY",
     GAME_OVER: "GAME_OVER",
   });
 
@@ -770,6 +771,13 @@
         bonus,
         "#69db7c"
       );
+
+      if (completedLevel >= 2) {
+        game.state = GameState.VICTORY;
+        setFeedback(`Victory! Level 2 "${target.name}" completed with ${Math.ceil(game.timeRemaining)}s left!`);
+        return;
+      }
+
       currentTargetIndex = (currentTargetIndex + 1) % TARGET_MELODIES.length;
       game.timeRemaining = game.melodyTimeLimit;
       for (const s of melodySlots) {
@@ -834,9 +842,16 @@
   function update(dt) {
     game.beatPhase = (game.beatPhase + (dt * game.bpm) / 60) % 1;
 
-    if (game.state === GameState.MENU || game.state === GameState.GAME_OVER) {
+    if (
+      game.state === GameState.MENU ||
+      game.state === GameState.VICTORY ||
+      game.state === GameState.GAME_OVER
+    ) {
       if (wasKeyPressed("Space") || wasKeyPressed("Enter") || mouse.justPressed) {
-        if (game.state === GameState.GAME_OVER) {
+        if (
+          game.state === GameState.VICTORY ||
+          game.state === GameState.GAME_OVER
+        ) {
           game.score = 0;
           game.level = 1;
           game.streak = 0;
@@ -1679,8 +1694,14 @@
       renderOverlay("Harmony Builder", "Press Space, Enter, or Click to Start");
     } else if (game.state === GameState.PAUSED) {
       renderOverlay("Paused", "Press Esc to Resume");
+    } else if (game.state === GameState.VICTORY) {
+      renderOverlay(
+        "Victory!",
+        `Final Score: ${game.score}  |  Press Space, Enter, or Click to Play Again`
+      );
     } else if (game.state === GameState.GAME_OVER) {
-      const reason = game.attempts <= 0 ? "Out of Attempts!" : "Time's Up!";
+      const reason =
+        game.attempts <= 0 ? "Defeat — Out of Attempts!" : "Defeat — Time's Up!";
       renderOverlay(
         reason,
         `Final Score: ${game.score}  |  Press Space, Enter, or Click to Retry`
