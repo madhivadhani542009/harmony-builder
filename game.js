@@ -384,6 +384,8 @@
   ];
 
   let currentTargetIndex = 0;
+  let finalObjectiveIndex = 0;
+  const FINAL_OBJECTIVES_COUNT = 3;
 
   function getCurrentTarget() {
     return TARGET_MELODIES[currentTargetIndex % TARGET_MELODIES.length];
@@ -789,12 +791,28 @@
         "#69db7c"
       );
 
-      if (completedLevel >= 2) {
-        game.state = GameState.VICTORY;
-        setFeedback(`Victory! Level 2 "${target.name}" completed with ${Math.ceil(game.timeRemaining)}s left!`);
+      if (completedLevel >= 3) {
+        finalObjectiveIndex += 1;
+        if (finalObjectiveIndex >= FINAL_OBJECTIVES_COUNT) {
+          game.state = GameState.VICTORY;
+          setFeedback(
+            `Victory! All ${FINAL_OBJECTIVES_COUNT} Final Level melodies completed!`
+          );
+          return;
+        }
+        currentTargetIndex = (currentTargetIndex + 1) % TARGET_MELODIES.length;
+        game.timeRemaining = game.melodyTimeLimit;
+        for (const s of melodySlots) {
+          s.note = null;
+        }
+        activeSlotIndex = 0;
+        setFeedback(
+          `Objective ${finalObjectiveIndex}/${FINAL_OBJECTIVES_COUNT} Complete! Unlocked: ${getCurrentTarget().name}`
+        );
         return;
       }
 
+      game.level += 1;
       currentTargetIndex = (currentTargetIndex + 1) % TARGET_MELODIES.length;
       game.timeRemaining = game.melodyTimeLimit;
       for (const s of melodySlots) {
@@ -875,6 +893,7 @@
           game.attempts = game.maxAttempts;
           game.harmony = 75;
           currentTargetIndex = 0;
+          finalObjectiveIndex = 0;
           handleClearSlots();
         }
         game.timeRemaining = game.melodyTimeLimit;
@@ -1342,11 +1361,15 @@
 
     ctx.save();
     // Target Melody strip & simple progress indicator above the slots
+    const stagePrefix =
+      game.level >= 3
+        ? `FINAL OBJECTIVE ${finalObjectiveIndex + 1}/${FINAL_OBJECTIVES_COUNT}  •  `
+        : "";
     ctx.fillStyle = "#ffd43b";
     ctx.font = "700 12px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
-      `TARGET: ${target.name.toUpperCase()}   •   PROGRESS: ${matchedCount}/${SLOT_COUNT}`,
+      `${stagePrefix}TARGET: ${target.name.toUpperCase()}   •   PROGRESS: ${matchedCount}/${SLOT_COUNT}`,
       LOGICAL_WIDTH / 2,
       SLOTS_Y - 52
     );
