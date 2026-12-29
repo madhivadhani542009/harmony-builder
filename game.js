@@ -37,6 +37,8 @@
     score: 0,
     level: 1,
     streak: 0,
+    attempts: 5,
+    maxAttempts: 5,
     harmony: 75,
     maxHarmony: 100,
     melodyTimeLimit: 45,
@@ -554,6 +556,19 @@
     return game.beatPhase <= 0.22 || game.beatPhase >= 0.78;
   }
 
+  function applyMismatchPenalty(cx, cy, reason) {
+    game.score = Math.max(0, game.score - 20);
+    game.streak = 0;
+    game.harmony = Math.max(0, game.harmony - 8);
+    game.attempts = Math.max(0, game.attempts - 1);
+    playTone(130, 0.22); // Low dissonance tone
+    spawnCombineAnimation(cx, cy, reason, -20, "#ff6b8b");
+    setFeedback(`✗ ${reason} -20 pts (${game.attempts} attempts left)`);
+    if (game.attempts <= 0) {
+      game.state = GameState.GAME_OVER;
+    }
+  }
+
   function placeNoteInSlot(noteObj, slotIndex) {
     const slot = melodySlots[slotIndex];
 
@@ -611,7 +626,18 @@
           setFeedback(
             rhythmHit
               ? `⚡ RHYTHM HIT! ${multiCombo.name} +${totalPts} pts (+${rhythmBonus} bonus)`
-              : `3+ Note Harmony: ${multiCombo.name}! +${totalPts} pts`
+              : `⏱ Off-beat! ${multiCombo.name} +${totalPts - 10} pts (-10 timing penalty)`
+          );
+          if (!rhythmHit) {
+            game.score = Math.max(0, game.score - 10);
+            game.streak = 0;
+          }
+          return;
+        } else {
+          applyMismatchPenalty(
+            slot.x + slot.w / 2,
+            slot.y + slot.h / 2,
+            "Incompatible 3rd Note!"
           );
           return;
         }
@@ -662,11 +688,19 @@
           setFeedback(
             rhythmHit
               ? `⚡ RHYTHM HIT! ${combo.name} +${totalPts} pts (+${rhythmBonus} bonus)`
-              : `Combined ${combo.name}! +${totalPts} pts (Add a 3rd note!)`
+              : `⏱ Off-beat! ${combo.name} +${totalPts - 10} pts (-10 timing penalty)`
           );
+          if (!rhythmHit) {
+            game.score = Math.max(0, game.score - 10);
+            game.streak = 0;
+          }
           return;
         } else {
-          setFeedback(`${slot.note.label} + ${noteObj.label} don't harmonize — replaced!`);
+          applyMismatchPenalty(
+            slot.x + slot.w / 2,
+            slot.y + slot.h / 2,
+            `${slot.note.label} + ${noteObj.label} Mismatch!`
+          );
         }
       }
     }
@@ -727,6 +761,7 @@
       game.score += bonus;
       game.streak += 1;
       game.level += 1;
+      game.attempts = Math.min(game.maxAttempts, game.attempts + 1);
       game.harmony = Math.min(game.maxHarmony, game.harmony + 15);
       spawnCombineAnimation(
         LOGICAL_WIDTH / 2,
@@ -805,6 +840,7 @@
           game.score = 0;
           game.level = 1;
           game.streak = 0;
+          game.attempts = game.maxAttempts;
           game.harmony = 75;
           currentTargetIndex = 0;
           handleClearSlots();
@@ -1520,10 +1556,15 @@
     ctx.font = "600 12px system-ui, sans-serif";
     ctx.fillText(inRhythm ? "BEAT!" : "Beat", 712, 33);
 
+    // Attempts display in HUD
+    ctx.fillStyle = game.attempts <= 2 ? "#ff6b8b" : "#f0f3ff";
+    ctx.font = "600 14px system-ui, sans-serif";
+    ctx.fillText(`Tries: ${"♥".repeat(game.attempts)}`, 775, 33);
+
     ctx.textAlign = "right";
     ctx.fillStyle = "#9aa2c4";
     ctx.font = "13px system-ui, sans-serif";
-    ctx.fillText("Esc: Pause", LOGICAL_WIDTH - 32, 33);
+    ctx.fillText("Esc: Pause", LOGICAL_WIDTH - 24, 33);
     ctx.restore();
   }
 
@@ -1639,8 +1680,9 @@
     } else if (game.state === GameState.PAUSED) {
       renderOverlay("Paused", "Press Esc to Resume");
     } else if (game.state === GameState.GAME_OVER) {
+      const reason = game.attempts <= 0 ? "Out of Attempts!" : "Time's Up!";
       renderOverlay(
-        "Time's Up!",
+        reason,
         `Final Score: ${game.score}  |  Press Space, Enter, or Click to Retry`
       );
     }
