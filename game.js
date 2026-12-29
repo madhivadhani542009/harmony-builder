@@ -485,6 +485,30 @@
     });
   }
 
+  // Moving Platforms on stage
+  const platforms = [
+    { baseX: 55, baseY: 292, x: 55, y: 292, w: 120, h: 16, moveX: 36, moveY: 8, speed: 1.4, color: "#ffa94d", phase: 0 },
+    { baseX: 785, baseY: 292, x: 785, y: 292, w: 120, h: 16, moveX: -36, moveY: 8, speed: 1.4, color: "#ff6b8b", phase: 1.5 },
+    { baseX: 410, baseY: 368, x: 410, y: 368, w: 140, h: 12, moveX: 55, moveY: 0, speed: 1.1, color: "#9775fa", phase: 0.8 },
+  ];
+
+  let tileShuffleTimer = 0;
+  const TILE_SHUFFLE_INTERVAL = 12; // seconds
+
+  function shuffleNoteTilePositions() {
+    // Fisher-Yates shuffle of tile x positions
+    const xs = noteTiles.map((t) => t.x);
+    for (let i = xs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [xs[i], xs[j]] = [xs[j], xs[i]];
+    }
+    noteTiles.forEach((t, idx) => {
+      t.x = xs[idx];
+      t.pulse = 0.8;
+    });
+    setFeedback("Stage shifted! Note tile positions rearranged!");
+  }
+
   // Floating musical notes
   const NOTE_SYMBOLS = ["♪", "♫", "♩", "♬"];
   const floatingNotes = [];
@@ -762,6 +786,25 @@
       game.feedbackTimer = Math.max(0, game.feedbackTimer - dt);
     }
 
+    // Update moving platforms
+    for (const p of platforms) {
+      p.x = p.baseX + Math.sin(game.elapsedTime * p.speed + p.phase) * p.moveX;
+      p.y = p.baseY + Math.cos(game.elapsedTime * p.speed * 1.3 + p.phase) * p.moveY;
+    }
+
+    // Shifting stage section (gently shifts melody slots horizontally)
+    const stageShiftX = Math.sin(game.elapsedTime * 0.65) * 26;
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      melodySlots[i].x = SLOTS_START_X + i * (SLOT_W + SLOT_GAP) + stageShiftX;
+    }
+
+    // Periodically change note tile positions
+    tileShuffleTimer += dt;
+    if (tileShuffleTimer >= TILE_SHUFFLE_INTERVAL) {
+      tileShuffleTimer = 0;
+      shuffleNoteTilePositions();
+    }
+
     // Ambient floating notes
     ambientSpawnTimer += dt;
     if (ambientSpawnTimer >= 1.0) {
@@ -997,20 +1040,13 @@
   }
 
   function renderFloatingPlatforms() {
-    const platforms = [
-      { x: 55, y: 292, w: 120, h: 16, color: "#ffa94d", phase: 0 },
-      { x: 785, y: 292, w: 120, h: 16, color: "#ff6b8b", phase: 1.5 },
-      { x: 410, y: 368, w: 140, h: 12, color: "#9775fa", phase: 0.8 },
-    ];
-
     for (const p of platforms) {
-      const bob = Math.sin(game.elapsedTime * 2.4 + p.phase) * 4;
       ctx.save();
       ctx.shadowColor = p.color;
       ctx.shadowBlur = 12;
       ctx.fillStyle = "#1e2238";
       ctx.beginPath();
-      ctx.roundRect(p.x, p.y + bob, p.w, p.h, 8);
+      ctx.roundRect(p.x, p.y, p.w, p.h, 8);
       ctx.fill();
 
       ctx.shadowBlur = 0;
