@@ -404,6 +404,15 @@
     return slot.note.label === targetSpec || slotNotes.includes(targetSpec);
   }
 
+  // Ordered Advanced Note Combinations (exact sequence required)
+  const ORDERED_HARMONY_COMBOS = [
+    { notes: ["C", "E", "G", "C5"], name: "Grand C Arpeggio", points: 220, color: "#38d9a9" },
+    { notes: ["C", "E", "G"], name: "Ascending C Major", points: 150, color: "#ffd43b" },
+    { notes: ["D", "F", "A"], name: "Ascending D Minor", points: 150, color: "#69db7c" },
+    { notes: ["F", "A", "C5"], name: "Ascending F Major", points: 150, color: "#9775fa" },
+    { notes: ["G", "B", "D5"], name: "Ascending G Major", points: 150, color: "#f783ac" },
+  ];
+
   // Compatible Note Combinations (2-note intervals & 3-4 note triads/chords)
   const MULTI_HARMONY_COMBOS = [
     { notes: ["C", "E", "G", "C5"], name: "C Full Chord", points: 180, color: "#38d9a9" },
@@ -429,10 +438,18 @@
   ];
 
   function findMultiHarmonyCombo(noteList) {
+    // 1. Check exact-order advanced combinations first
+    const orderedExact = ORDERED_HARMONY_COMBOS.find(
+      (c) =>
+        c.notes.length === noteList.length &&
+        c.notes.every((n, idx) => n === noteList[idx])
+    );
+    if (orderedExact) return { ...orderedExact, isOrdered: true };
+
     const unique = Array.from(new Set(noteList));
     if (unique.length < 3) return null;
 
-    // Exact match for 3-note or 4-note chord
+    // 2. Exact match for 3-note or 4-note chord (any order)
     const exact = MULTI_HARMONY_COMBOS.find(
       (c) =>
         c.notes.length === unique.length &&
@@ -440,7 +457,7 @@
     );
     if (exact) return exact;
 
-    // Partial/extended match if all notes belong to a 4-note chord
+    // 3. Partial/extended match if all notes belong to a 4-note chord
     return (
       MULTI_HARMONY_COMBOS.find(
         (c) =>
