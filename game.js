@@ -810,6 +810,10 @@
           setFeedback(
             `Victory! All ${FINAL_OBJECTIVES_COUNT} Final Level melodies completed!`
           );
+          // Celebratory arpeggio fanfare
+          [261.63, 329.63, 392.0, 523.25, 659.25].forEach((freq, idx) => {
+            setTimeout(() => playTone(freq, 0.45), idx * 110);
+          });
           return;
         }
         currentTargetIndex = (currentTargetIndex + 1) % TARGET_MELODIES.length;
@@ -894,6 +898,18 @@
       game.state === GameState.VICTORY ||
       game.state === GameState.GAME_OVER
     ) {
+      if (game.state === GameState.VICTORY) {
+        game.elapsedTime += dt;
+        // Grand finale note shower & instrument celebration
+        if (Math.random() < dt * 10) {
+          const color = NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)];
+          spawnNote(80 + Math.random() * (LOGICAL_WIDTH - 160), 400, color, true);
+        }
+        for (const inst of instruments) {
+          inst.pulse = 0.5 + Math.sin(game.elapsedTime * 6) * 0.5;
+        }
+      }
+
       if (wasKeyPressed("Space") || wasKeyPressed("Enter") || mouse.justPressed) {
         if (
           game.state === GameState.VICTORY ||
@@ -1863,7 +1879,7 @@
       renderOverlay("Paused", "Press Esc to Resume");
     } else if (game.state === GameState.VICTORY) {
       renderOverlay(
-        "Victory!",
+        "Grand Performance Complete!",
         `Final Score: ${game.score}  |  Press Space, Enter, or Click to Play Again`
       );
     } else if (game.state === GameState.GAME_OVER) {
