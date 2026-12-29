@@ -550,6 +550,10 @@
     game.feedbackTimer = 2.6;
   }
 
+  function isInRhythmWindow() {
+    return game.beatPhase <= 0.22 || game.beatPhase >= 0.78;
+  }
+
   function placeNoteInSlot(noteObj, slotIndex) {
     const slot = melodySlots[slotIndex];
 
@@ -581,20 +585,34 @@
           };
           slot.pulse = 1.6;
 
-          game.score += multiCombo.points;
+          const rhythmHit = isInRhythmWindow();
+          const rhythmBonus = rhythmHit ? 50 : 0;
+          const totalPts = multiCombo.points + rhythmBonus;
+
+          game.score += totalPts;
           game.streak += 1;
           game.harmony = Math.min(game.maxHarmony, game.harmony + 10);
           if (game.score >= game.level * 300) {
             game.level += 1;
           }
 
-          spawnCombineAnimation(cx, cy, multiCombo.name, multiCombo.points, multiCombo.color);
+          spawnCombineAnimation(
+            cx,
+            cy,
+            rhythmHit ? `⚡ ${multiCombo.name}` : multiCombo.name,
+            totalPts,
+            multiCombo.color
+          );
           spawnNote(cx - 14, slot.y, multiCombo.color, true);
           spawnNote(cx + 14, slot.y, "#ffffff", true);
           for (const inst of instruments) {
             inst.pulse = 1;
           }
-          setFeedback(`3+ Note Harmony: ${multiCombo.name}! +${multiCombo.points} pts`);
+          setFeedback(
+            rhythmHit
+              ? `⚡ RHYTHM HIT! ${multiCombo.name} +${totalPts} pts (+${rhythmBonus} bonus)`
+              : `3+ Note Harmony: ${multiCombo.name}! +${totalPts} pts`
+          );
           return;
         }
       } else {
@@ -618,20 +636,34 @@
           };
           slot.pulse = 1.4;
 
-          game.score += combo.points;
+          const rhythmHit = isInRhythmWindow();
+          const rhythmBonus = rhythmHit ? 50 : 0;
+          const totalPts = combo.points + rhythmBonus;
+
+          game.score += totalPts;
           game.streak += 1;
           game.harmony = Math.min(game.maxHarmony, game.harmony + 6);
           if (game.score >= game.level * 300) {
             game.level += 1;
           }
 
-          spawnCombineAnimation(cx, cy, combo.name, combo.points, combo.color);
+          spawnCombineAnimation(
+            cx,
+            cy,
+            rhythmHit ? `⚡ ${combo.name}` : combo.name,
+            totalPts,
+            combo.color
+          );
           spawnNote(cx - 12, slot.y, combo.color, true);
           spawnNote(cx + 12, slot.y, "#ffffff", true);
           for (const inst of instruments) {
             inst.pulse = 1;
           }
-          setFeedback(`Combined ${combo.name}! +${combo.points} pts (Add a 3rd note!)`);
+          setFeedback(
+            rhythmHit
+              ? `⚡ RHYTHM HIT! ${combo.name} +${totalPts} pts (+${rhythmBonus} bonus)`
+              : `Combined ${combo.name}! +${totalPts} pts (Add a 3rd note!)`
+          );
           return;
         } else {
           setFeedback(`${slot.note.label} + ${noteObj.label} don't harmonize — replaced!`);
@@ -1477,6 +1509,16 @@
       secs <= 8 ? "#ff6b8b" : secs <= 15 ? "#ffd43b" : "#69db7c";
     ctx.font = "700 15px system-ui, sans-serif";
     ctx.fillText(`Time: ${secs}s`, 595, 33);
+
+    // Rhythm Window Beat Indicator
+    const inRhythm = isInRhythmWindow();
+    ctx.beginPath();
+    ctx.arc(695, 33, inRhythm ? 9 : 6, 0, Math.PI * 2);
+    ctx.fillStyle = inRhythm ? "#ffd43b" : "#383e5c";
+    ctx.fill();
+    ctx.fillStyle = inRhythm ? "#ffd43b" : "#8b92b2";
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.fillText(inRhythm ? "BEAT!" : "Beat", 712, 33);
 
     ctx.textAlign = "right";
     ctx.fillStyle = "#9aa2c4";
