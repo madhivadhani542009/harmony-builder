@@ -363,6 +363,61 @@
     },
   ];
 
+  // Compatible Note Combinations (Harmony Pairs)
+  const HARMONY_COMBOS = [
+    { notes: ["C", "E"], name: "C Major", points: 60, color: "#ffd43b" },
+    { notes: ["C", "G"], name: "C Fifth", points: 75, color: "#4dabf7" },
+    { notes: ["C", "C5"], name: "Octave!", points: 90, color: "#38d9a9" },
+    { notes: ["D", "F"], name: "D Minor", points: 60, color: "#69db7c" },
+    { notes: ["D", "A"], name: "D Fifth", points: 75, color: "#9775fa" },
+    { notes: ["E", "G"], name: "E Minor", points: 60, color: "#4dabf7" },
+    { notes: ["E", "B"], name: "E Fifth", points: 75, color: "#f783ac" },
+    { notes: ["F", "A"], name: "F Major", points: 60, color: "#9775fa" },
+    { notes: ["F", "C5"], name: "F Fifth", points: 75, color: "#38d9a9" },
+    { notes: ["G", "B"], name: "G Major", points: 60, color: "#f783ac" },
+  ];
+
+  function findHarmonyCombo(labelA, labelB) {
+    if (labelA === labelB) {
+      return { name: `${labelA} Unison`, points: 30, color: "#ffd43b" };
+    }
+    return (
+      HARMONY_COMBOS.find(
+        (c) =>
+          (c.notes[0] === labelA && c.notes[1] === labelB) ||
+          (c.notes[0] === labelB && c.notes[1] === labelA)
+      ) || null
+    );
+  }
+
+  // Visual Combination Animations
+  const combineAnimations = [];
+
+  function spawnCombineAnimation(x, y, comboName, points, color) {
+    const particles = Array.from({ length: 14 }, (_, i) => {
+      const angle = (Math.PI * 2 * i) / 14 + Math.random() * 0.25;
+      const speed = 70 + Math.random() * 90;
+      return {
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: 3 + Math.random() * 4,
+        color: i % 2 === 0 ? color : "#ffffff",
+      };
+    });
+
+    combineAnimations.push({
+      x,
+      y,
+      label: `✨ ${comboName} +${points}`,
+      color,
+      life: 0,
+      maxLife: 1.15,
+      particles,
+    });
+  }
+
   // Floating musical notes
   const NOTE_SYMBOLS = ["♪", "♫", "♩", "♬"];
   const floatingNotes = [];
@@ -403,6 +458,47 @@
 
   function placeNoteInSlot(noteObj, slotIndex) {
     const slot = melodySlots[slotIndex];
+
+    // Check if slot already has a note to combine with
+    if (slot.note && !slot.note.comboName) {
+      const combo = findHarmonyCombo(slot.note.label, noteObj.label);
+      if (combo) {
+        const cx = slot.x + slot.w / 2;
+        const cy = slot.y + slot.h / 2;
+
+        // Play both pitches as a chord
+        playTone(slot.note.pitch, 0.35);
+        playTone(noteObj.pitch, 0.35);
+
+        slot.note = {
+          label: `${slot.note.label}+${noteObj.label}`,
+          symbol: "♫",
+          pitch: (slot.note.pitch + noteObj.pitch) / 2,
+          color: combo.color,
+          comboName: combo.name,
+        };
+        slot.pulse = 1.4;
+
+        game.score += combo.points;
+        game.streak += 1;
+        game.harmony = Math.min(game.maxHarmony, game.harmony + 6);
+        if (game.score >= game.level * 300) {
+          game.level += 1;
+        }
+
+        spawnCombineAnimation(cx, cy, combo.name, combo.points, combo.color);
+        spawnNote(cx - 12, slot.y, combo.color, true);
+        spawnNote(cx + 12, slot.y, "#ffffff", true);
+        for (const inst of instruments) {
+          inst.pulse = 1;
+        }
+        setFeedback(`Combined ${combo.name}! +${combo.points} pts`);
+        return;
+      } else {
+        setFeedback(`${slot.note.label} + ${noteObj.label} don't harmonize — replaced!`);
+      }
+    }
+
     slot.note = {
       label: noteObj.label,
       symbol: noteObj.symbol,
@@ -680,6 +776,21 @@
     }
 
     updateFloatingNotes(dt);
+
+    // Update combination animations
+    for (let i = combineAnimations.length - 1; i >= 0; i--) {
+      const anim = combineAnimations[i];
+      anim.life += dt;
+      for (const p of anim.particles) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.94;
+        p.vy *= 0.94;
+      }
+      if (anim.life >= anim.maxLife) {
+        combineAnimations.splice(i, 1);
+      }
+    }
   }
 
   function updateFloatingNotes(dt) {
@@ -853,14 +964,20 @@
 
       if (slot.note) {
         ctx.fillStyle = "#161925";
-        ctx.font = "700 18px system-ui, sans-serif";
+        ctx.font = slot.note.comboName
+          ? "700 13px system-ui, sans-serif"
+          : "700 18px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(`${slot.note.symbol} ${slot.note.label}`, 0, -6);
+        ctx.fillText(`${slot.note.symbol} ${slot.note.label}`, 0, -7);
 
         ctx.font = "600 10px system-ui, sans-serif";
-        ctx.fillStyle = "rgba(22, 25, 37, 0.78)";
-        ctx.fillText(`${Math.round(slot.note.pitch)}Hz`, 0, 14);
+        ctx.fillStyle = "rgba(22, 25, 37, 0.82)";
+        ctx.fillText(
+          slot.note.comboName ? slot.note.comboName : `${Math.round(slot.note.pitch)}Hz`,
+          0,
+          14
+        );
       } else {
         ctx.fillStyle = "rgba(184, 192, 222, 0.45)";
         ctx.font = "600 14px system-ui, sans-serif";
@@ -1126,6 +1243,40 @@
     ctx.restore();
   }
 
+  function renderCombineAnimations() {
+    for (const anim of combineAnimations) {
+      const progress = anim.life / anim.maxLife;
+      const alpha = Math.max(0, 1 - progress);
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Expanding harmonic shockwave ring
+      const ringRadius = 18 + progress * 58;
+      ctx.beginPath();
+      ctx.arc(anim.x, anim.y, ringRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = anim.color;
+      ctx.lineWidth = 3 * (1 - progress) + 1;
+      ctx.stroke();
+
+      // Sparkle particles
+      for (const p of anim.particles) {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * (1 - progress * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Floating combination label
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 15px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(anim.label, anim.x, anim.y - 36 - progress * 28);
+      ctx.restore();
+    }
+  }
+
   function render() {
     renderBackground();
     renderRhythmPatterns();
@@ -1134,6 +1285,7 @@
     renderNoteTiles();
     renderActionButtons();
     renderFloatingNotes();
+    renderCombineAnimations();
     renderPiano();
     renderHUD();
     renderDraggedTile();
