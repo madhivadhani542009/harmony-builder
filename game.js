@@ -1519,6 +1519,49 @@
     ctx.restore();
   }
 
+  function renderRhythmBar() {
+    const barW = 300;
+    const barH = 12;
+    const barX = (LOGICAL_WIDTH - barW) / 2;
+    const barY = 202;
+    const cx = LOGICAL_WIDTH / 2;
+    const inRhythm = isInRhythmWindow();
+
+    ctx.save();
+    // Track background
+    ctx.fillStyle = "rgba(14, 16, 27, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, barW, barH, 6);
+    ctx.fill();
+    ctx.strokeStyle = inRhythm ? "#ffd43b" : "rgba(255, 255, 255, 0.16)";
+    ctx.lineWidth = inRhythm ? 2 : 1;
+    ctx.stroke();
+
+    // Center Beat Target Zone
+    ctx.fillStyle = inRhythm ? "rgba(255, 212, 59, 0.45)" : "rgba(105, 219, 124, 0.22)";
+    ctx.beginPath();
+    ctx.roundRect(cx - 26, barY + 1, 52, barH - 2, 5);
+    ctx.fill();
+
+    // Moving beat markers approaching center from left & right
+    const offset = (1 - game.beatPhase) * (barW / 2 - 8);
+    ctx.fillStyle = inRhythm ? "#ffd43b" : "#4dabf7";
+    ctx.beginPath();
+    ctx.arc(cx - offset, barY + barH / 2, 5, 0, Math.PI * 2);
+    ctx.arc(cx + offset, barY + barH / 2, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = inRhythm ? "#ffd43b" : "#9aa2c4";
+    ctx.font = "700 10px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      inRhythm ? "⚡ COMBINE NOW! (+50 BONUS)" : "RHYTHM BEAT",
+      cx,
+      barY - 6
+    );
+    ctx.restore();
+  }
+
   function renderActionButtons() {
     for (const btn of actionButtons) {
       ctx.save();
@@ -1790,6 +1833,7 @@
     renderCombinationStations();
     renderInstruments();
     renderMelodySlots();
+    renderRhythmBar();
     renderNoteTiles();
     renderActionButtons();
     renderFloatingNotes();
