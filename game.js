@@ -925,23 +925,30 @@
       return;
     }
 
-    // Update moving platforms
+    const levelSpeed = 1 + (game.level - 1) * 0.45;
+
+    // Update moving platforms (faster in higher levels)
     for (const p of platforms) {
-      p.x = p.baseX + Math.sin(game.elapsedTime * p.speed + p.phase) * p.moveX;
-      p.y = p.baseY + Math.cos(game.elapsedTime * p.speed * 1.3 + p.phase) * p.moveY;
+      p.x = p.baseX + Math.sin(game.elapsedTime * p.speed * levelSpeed + p.phase) * p.moveX;
+      p.y = p.baseY + Math.cos(game.elapsedTime * p.speed * levelSpeed * 1.3 + p.phase) * p.moveY;
     }
 
-    // Shifting stage section (gently shifts melody slots horizontally)
-    const stageShiftX = Math.sin(game.elapsedTime * 0.65) * 26;
-    for (let i = 0; i < SLOT_COUNT; i++) {
-      melodySlots[i].x = SLOTS_START_X + i * (SLOT_W + SLOT_GAP) + stageShiftX;
-    }
+    // Shifting stage section (paused while dragging so players can drop accurately)
+    if (!dragState.active) {
+      const shiftAmp = 26 + (game.level - 1) * 10;
+      const shiftSpeed = 0.65 + (game.level - 1) * 0.35;
+      const stageShiftX = Math.sin(game.elapsedTime * shiftSpeed) * shiftAmp;
+      for (let i = 0; i < SLOT_COUNT; i++) {
+        melodySlots[i].x = SLOTS_START_X + i * (SLOT_W + SLOT_GAP) + stageShiftX;
+      }
 
-    // Periodically change note tile positions
-    tileShuffleTimer += dt;
-    if (tileShuffleTimer >= TILE_SHUFFLE_INTERVAL) {
-      tileShuffleTimer = 0;
-      shuffleNoteTilePositions();
+      // Periodically change note tile positions (faster in higher levels)
+      const shuffleInterval = Math.max(6, TILE_SHUFFLE_INTERVAL - (game.level - 1) * 2.5);
+      tileShuffleTimer += dt;
+      if (tileShuffleTimer >= shuffleInterval) {
+        tileShuffleTimer = 0;
+        shuffleNoteTilePositions();
+      }
     }
 
     // Ambient floating notes
