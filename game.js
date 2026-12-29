@@ -572,8 +572,20 @@
     game.feedbackTimer = 2.6;
   }
 
+  function getEffectiveBpm() {
+    return game.bpm + (game.level - 1) * 12 + finalObjectiveIndex * 10;
+  }
+
+  function getMelodyTimeLimit() {
+    return Math.max(26, game.melodyTimeLimit - (game.level - 1) * 4 - finalObjectiveIndex * 4);
+  }
+
   function isInRhythmWindow() {
-    return game.beatPhase <= 0.22 || game.beatPhase >= 0.78;
+    const windowHalf = Math.max(
+      0.14,
+      0.22 - (game.level - 1) * 0.02 - finalObjectiveIndex * 0.015
+    );
+    return game.beatPhase <= windowHalf || game.beatPhase >= 1 - windowHalf;
   }
 
   function applyMismatchPenalty(cx, cy, reason) {
@@ -801,7 +813,7 @@
           return;
         }
         currentTargetIndex = (currentTargetIndex + 1) % TARGET_MELODIES.length;
-        game.timeRemaining = game.melodyTimeLimit;
+        game.timeRemaining = getMelodyTimeLimit();
         for (const s of melodySlots) {
           s.note = null;
         }
@@ -814,7 +826,7 @@
 
       game.level += 1;
       currentTargetIndex = (currentTargetIndex + 1) % TARGET_MELODIES.length;
-      game.timeRemaining = game.melodyTimeLimit;
+      game.timeRemaining = getMelodyTimeLimit();
       for (const s of melodySlots) {
         s.note = null;
       }
@@ -875,7 +887,7 @@
   }
 
   function update(dt) {
-    game.beatPhase = (game.beatPhase + (dt * game.bpm) / 60) % 1;
+    game.beatPhase = (game.beatPhase + (dt * getEffectiveBpm()) / 60) % 1;
 
     if (
       game.state === GameState.MENU ||
@@ -925,9 +937,9 @@
       return;
     }
 
-    const levelSpeed = 1 + (game.level - 1) * 0.45;
+    const levelSpeed = 1 + (game.level - 1) * 0.45 + finalObjectiveIndex * 0.35;
 
-    // Update moving platforms (faster in higher levels)
+    // Update moving platforms (faster in higher levels & final objectives)
     for (const p of platforms) {
       p.x = p.baseX + Math.sin(game.elapsedTime * p.speed * levelSpeed + p.phase) * p.moveX;
       p.y = p.baseY + Math.cos(game.elapsedTime * p.speed * levelSpeed * 1.3 + p.phase) * p.moveY;
@@ -935,15 +947,18 @@
 
     // Shifting stage section (paused while dragging so players can drop accurately)
     if (!dragState.active) {
-      const shiftAmp = 26 + (game.level - 1) * 10;
-      const shiftSpeed = 0.65 + (game.level - 1) * 0.35;
+      const shiftAmp = 26 + (game.level - 1) * 10 + finalObjectiveIndex * 6;
+      const shiftSpeed = 0.65 + (game.level - 1) * 0.35 + finalObjectiveIndex * 0.2;
       const stageShiftX = Math.sin(game.elapsedTime * shiftSpeed) * shiftAmp;
       for (let i = 0; i < SLOT_COUNT; i++) {
         melodySlots[i].x = SLOTS_START_X + i * (SLOT_W + SLOT_GAP) + stageShiftX;
       }
 
-      // Periodically change note tile positions (faster in higher levels)
-      const shuffleInterval = Math.max(6, TILE_SHUFFLE_INTERVAL - (game.level - 1) * 2.5);
+      // Periodically change note tile positions (faster in higher levels & final objectives)
+      const shuffleInterval = Math.max(
+        5,
+        TILE_SHUFFLE_INTERVAL - (game.level - 1) * 2.5 - finalObjectiveIndex * 1.5
+      );
       tileShuffleTimer += dt;
       if (tileShuffleTimer >= shuffleInterval) {
         tileShuffleTimer = 0;
