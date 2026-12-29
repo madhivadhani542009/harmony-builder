@@ -570,6 +570,7 @@
     }
 
     if (matches === SLOT_COUNT) {
+      const completedLevel = game.level;
       const bonus = 150 + game.level * 50;
       game.score += bonus;
       game.streak += 1;
@@ -578,7 +579,7 @@
       spawnCombineAnimation(
         LOGICAL_WIDTH / 2,
         SLOTS_Y + SLOT_H / 2,
-        `${target.name} Complete!`,
+        `Level ${completedLevel} Complete!`,
         bonus,
         "#69db7c"
       );
@@ -587,7 +588,9 @@
         s.note = null;
       }
       activeSlotIndex = 0;
-      setFeedback(`Target "${target.name}" completed! +${bonus} pts — Next: ${getCurrentTarget().name}`);
+      setFeedback(
+        `Level ${completedLevel} Complete! "${target.name}" finished (+${bonus} pts) — Next: ${getCurrentTarget().name}`
+      );
     } else {
       const partialPts = matches * 15;
       game.score += partialPts;
@@ -976,17 +979,40 @@
 
   function renderMelodySlots() {
     const target = getCurrentTarget();
+    let matchedCount = 0;
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      if (slotMatchesTarget(melodySlots[i], target.notes[i])) {
+        matchedCount += 1;
+      }
+    }
 
     ctx.save();
-    // Target Melody strip above the slots
+    // Target Melody strip & simple progress indicator above the slots
     ctx.fillStyle = "#ffd43b";
     ctx.font = "700 12px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
-      `TARGET: ${target.name.toUpperCase()}`,
+      `TARGET: ${target.name.toUpperCase()}   •   PROGRESS: ${matchedCount}/${SLOT_COUNT}`,
       LOGICAL_WIDTH / 2,
-      SLOTS_Y - 42
+      SLOTS_Y - 52
     );
+
+    // Simple progress bar
+    const progW = 240;
+    const progH = 6;
+    const progX = (LOGICAL_WIDTH - progW) / 2;
+    const progY = SLOTS_Y - 43;
+    ctx.fillStyle = "#262b44";
+    ctx.beginPath();
+    ctx.roundRect(progX, progY, progW, progH, 3);
+    ctx.fill();
+
+    if (matchedCount > 0) {
+      ctx.fillStyle = matchedCount === SLOT_COUNT ? "#69db7c" : "#4dabf7";
+      ctx.beginPath();
+      ctx.roundRect(progX, progY, (matchedCount / SLOT_COUNT) * progW, progH, 3);
+      ctx.fill();
+    }
 
     for (let i = 0; i < SLOT_COUNT; i++) {
       const slot = melodySlots[i];
