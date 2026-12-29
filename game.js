@@ -516,7 +516,7 @@
   }
 
   // Floating musical notes
-  const NOTE_SYMBOLS = ["♪", "♫", "♩", "♬"];
+  const NOTE_SYMBOLS = ["♪", "♫", "♩", "♬", "𝄞", "♯"];
   const floatingNotes = [];
 
   function spawnNote(x, y, color, isBig = false) {
@@ -1109,13 +1109,39 @@
       { x: 480, y: 180, r: 260, color: "rgba(77, 171, 247, 0.12)" },
       { x: 820, y: 200, r: 210, color: "rgba(105, 219, 124, 0.10)" },
     ];
-    for (const s of spots) {
-      const g = ctx.createRadialGradient(s.x, s.y, 10, s.x, s.y, s.r);
-      g.addColorStop(0, s.color);
-      g.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+    // Concert stage spotlight cones
+    const cones = [
+      { x: 180, color: "rgba(255, 107, 139, 0.07)" },
+      { x: 480, color: "rgba(77, 171, 247, 0.09)" },
+      { x: 780, color: "rgba(105, 219, 124, 0.07)" },
+    ];
+    for (const c of cones) {
+      ctx.save();
+      ctx.fillStyle = c.color;
+      ctx.beginPath();
+      ctx.moveTo(c.x - 24, 0);
+      ctx.lineTo(c.x + 24, 0);
+      ctx.lineTo(c.x + 150, LOGICAL_HEIGHT);
+      ctx.lineTo(c.x - 150, LOGICAL_HEIGHT);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     }
+
+    // Velvet concert stage curtains framing left & right edges
+    ctx.save();
+    const curtainGradL = ctx.createLinearGradient(0, 0, 54, 0);
+    curtainGradL.addColorStop(0, "rgba(110, 24, 58, 0.72)");
+    curtainGradL.addColorStop(1, "rgba(110, 24, 58, 0)");
+    ctx.fillStyle = curtainGradL;
+    ctx.fillRect(0, 0, 54, LOGICAL_HEIGHT);
+
+    const curtainGradR = ctx.createLinearGradient(LOGICAL_WIDTH, 0, LOGICAL_WIDTH - 54, 0);
+    curtainGradR.addColorStop(0, "rgba(110, 24, 58, 0.72)");
+    curtainGradR.addColorStop(1, "rgba(110, 24, 58, 0)");
+    ctx.fillStyle = curtainGradR;
+    ctx.fillRect(LOGICAL_WIDTH - 54, 0, 54, LOGICAL_HEIGHT);
+    ctx.restore();
   }
 
   function renderSoundWaves() {
@@ -1196,6 +1222,36 @@
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  function renderCombinationStations() {
+    const stations = [
+      { name: "Station 1: Lead", x: 115, y: 120, color: "#ffa94d", active: game.level === 1 },
+      { name: "Station 2: Harmony", x: 480, y: 74, color: "#4dabf7", active: game.level === 2 },
+      { name: "Station 3: Finale", x: 845, y: 120, color: "#69db7c", active: game.level >= 3 },
+    ];
+
+    for (const st of stations) {
+      ctx.save();
+      ctx.fillStyle = st.active ? "rgba(26, 31, 52, 0.92)" : "rgba(20, 24, 41, 0.65)";
+      ctx.shadowColor = st.active ? st.color : "transparent";
+      ctx.shadowBlur = st.active ? 14 : 0;
+      ctx.beginPath();
+      ctx.roundRect(st.x - 68, st.y - 14, 136, 28, 14);
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = st.active ? st.color : "rgba(255, 255, 255, 0.16)";
+      ctx.lineWidth = st.active ? 2 : 1;
+      ctx.stroke();
+
+      ctx.fillStyle = st.active ? "#ffffff" : "#8b92b2";
+      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(st.name, st.x, st.y);
+      ctx.restore();
+    }
   }
 
   function renderInstruments() {
@@ -1467,6 +1523,9 @@
 
   function renderPiano() {
     ctx.save();
+    // Glowing concert piano platform aura
+    ctx.shadowColor = "#4dabf7";
+    ctx.shadowBlur = 22;
     ctx.fillStyle = "#0e101b";
     ctx.beginPath();
     ctx.roundRect(
@@ -1477,7 +1536,8 @@
       12
     );
     ctx.fill();
-    ctx.strokeStyle = "#313654";
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#4dabf7";
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
@@ -1680,6 +1740,7 @@
     renderSoundWaves();
     renderRhythmPatterns();
     renderFloatingPlatforms();
+    renderCombinationStations();
     renderInstruments();
     renderMelodySlots();
     renderNoteTiles();
